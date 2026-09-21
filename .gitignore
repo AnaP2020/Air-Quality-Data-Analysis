@@ -1,0 +1,30 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Data (large files — regenerate from source)
+data/raw/
+data/processed/
+*.parquet
+*.csv
+
+# DuckDB
+*.duckdb
+*.duckdb.wal
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets
+.env
+*.key
+secrets.*
