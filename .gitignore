@@ -15,6 +15,12 @@ data/processed/
 *.parquet
 *.csv
 
+# Model artifacts
+models/*.joblib
+
+# Dashboard CSVs
+data/processed/dashboard/
+
 # DuckDB
 *.duckdb
 *.duckdb.wal
@@ -28,6 +34,3 @@ data/processed/
 .env
 *.key
 secrets.*
-.env
-# Model artifacts
-models/*.joblibdata/processed/dashboard/
