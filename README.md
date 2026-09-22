@@ -217,44 +217,11 @@ This project combines **Case Study 1 (Data Science)** and **Case Study 2
 (Data Analytics)** into a single end-to-end pipeline. Both tracks share the
 same data layer and tell one coherent story.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  BUSINESS PROBLEM                                           │
-│  "What drives PM2.5 variation across Europe, and can we     │
-│   predict future pollution from weather + station data?"    │
-└─────────────────────────────────────────────────────────────┘
-                            │
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│  DATA LAYER (MySQL)                                         │
-│  • Raw EEA Parquet → cleaned CSV → MySQL tables             │
-│  • ERA5 NetCDF → interpolated → MySQL table                 │
-│  • SQL for filtering, joins, aggregations                   │
-│  • Python for deeper wrangling + interpolation              │
-└─────────────────────────────────────────────────────────────┘
-                            │
-              ┌─────────────┴─────────────┐
-              ▼                           ▼
-┌──────────────────────────┐   ┌──────────────────────────┐
-│  TRACK A: ANALYTICS      │   │  TRACK B: DATA SCIENCE   │
-│  (Case Study 2)          │   │  (Case Study 1)          │
-│                          │   │                          │
-│  • SQL analysis          │   │  • Feature engineering   │
-│  • KPIs & metrics        │   │  • 4 models compared     │
-│  • Tableau dashboard     │   │  • Hyperparameter tuning │
-│  • Business insights     │   │  • Evaluation metrics    │
-└──────────────────────────┘   └──────────────────────────┘
-              │                           │
-              └─────────────┬─────────────┘
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│  PRESENTATION (one story, two acts)                         │
-│  Act 1: "What is happening?" (dashboard + insights)         │
-│  Act 2: "What will happen?" (model predictions)             │
-└─────────────────────────────────────────────────────────────┘
-```
+### Data Pipeline
 
-### The Pipeline in Five Stages
+![Data pipeline](reports/data_pipeline.png)
+
+The pipeline flows through five stages:
 
 **1. Data Acquisition**
 - Download EEA Parquet files from Zenodo
@@ -278,9 +245,24 @@ same data layer and tell one coherent story.
 - Train/test split by time (2015–2021 / 2022–2023)
 - Train 4 models, tune the best, evaluate
 
-**5. Communication (Tableau + Slides)**
-- Interactive dashboard for stakeholders
+**5. Communication (Streamlit + Slides)**
+- Interactive Streamlit dashboard for stakeholders
 - Presentation telling the analytical story
+
+### Two Analytical Tracks
+
+Both Case Study tracks share the same data layer but diverge in output:
+
+| | **Track A: Analytics** | **Track B: Data Science** |
+|---|---|---|
+| **Focus** | Descriptive analysis | Predictive modeling |
+| **Methods** | SQL, statistical tests | ML, feature engineering |
+| **Outputs** | KPIs, dashboard | Trained model (R² = 0.48) |
+| **Rubric** | Case Study 2 | Case Study 1 |
+| **Artifacts** | Streamlit dashboard, findings | Jupyter notebooks, `xgb_pm25_with_weather.joblib` |
+
+Both tracks converge on the same deliverable: **a coherent story about PM2.5
+pollution in mainland Europe, with actionable insights and a working prediction tool.**
 
 ---
 
