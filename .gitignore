@@ -30,4 +30,4 @@ data/processed/
 secrets.*
 .env
 # Model artifacts
-models/*.joblib
+models/*.joblibdata/processed/dashboard/
