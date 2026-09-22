@@ -29,3 +29,5 @@ data/processed/
 *.key
 secrets.*
 .env
+# Model artifacts
+models/*.joblib

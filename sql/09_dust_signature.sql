@@ -6,11 +6,15 @@
 -- ------------------------------------------------------------
 -- Query: PM10/PM2.5 ratio by region and month
 -- ------------------------------------------------------------
--- Finding: Iberia's ratio (2.19–2.67) is ~1.5x higher than CE's (1.40–1.94)
---          across all months, indicating a persistent mineral dust contribution.
---          Iberia peaks in summer (Aug: 2.67) — consistent with Saharan dust.
---          CE peaks mildly in summer (Aug: 1.94) and is lowest in winter (1.40),
---          confirming anthropogenic winter sources (heating, traffic).
+-- Finding (mainland Europe, 2015–2023):
+--   - Iberia's ratio (1.68–2.32) is consistently higher than Central Europe's
+--     (1.38–1.99) across all months. Annual average: Iberia 2.06, CE 1.67 —
+--     a ~1.23× ratio, indicating a persistent mineral dust contribution.
+--   - Iberia peaks in summer (Aug: 2.32) — consistent with Saharan dust
+--     transport during the dry season.
+--   - CE peaks mildly in summer (Jul: 1.99), likely soil resuspension,
+--     and drops to its lowest in winter (Jan/Dec: 1.38) — the signature
+--     of anthropogenic fine-particle sources (heating, traffic).
 
 SELECT 
     region,

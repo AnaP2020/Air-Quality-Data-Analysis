@@ -2,6 +2,7 @@
 -- Purpose: Create the analysis-ready view.
 -- Filters:
 --   - Four focus countries: ES, PT, FR, DE
+--   - Mainland Europe only (excludes Canary Islands, Azores, Caribbean, Réunion)
 --   - Station-years with >= 75% PM2.5 data coverage
 -- Adds:
 --   - region: 'Iberia' (ES, PT) or 'Central Europe' (FR, DE)
@@ -30,4 +31,6 @@ SELECT
 FROM annual_raw
 WHERE country IN ('ES', 'PT', 'FR', 'DE')
   AND pm25 IS NOT NULL
-  AND cov_pm25 >= 0.75;
+  AND cov_pm25 >= 0.75
+  AND latitude BETWEEN 35 AND 60
+  AND longitude BETWEEN -10 AND 30;
