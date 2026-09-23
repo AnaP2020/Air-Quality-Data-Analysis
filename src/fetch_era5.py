@@ -17,7 +17,7 @@ DATA_DIR = Path(__file__).parent.parent / "data" / "raw"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 # Bounding box: [North, West, South, East]
-AREA = [60, -10, 35, 30]
+AREA = [72, -10, 35, 32]
 
 # Variables (ERA5 names)
 VARIABLES = [
