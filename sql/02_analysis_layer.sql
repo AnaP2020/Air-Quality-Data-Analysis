@@ -1,4 +1,4 @@
--- sql/03_analysis_layer.sql
+-- sql/02_analysis_layer.sql
 -- Purpose: Create the annual analysis-ready view.
 -- Filters:
 --   - 8 focus countries across 5 European regions

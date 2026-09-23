@@ -1,4 +1,4 @@
--- sql/12_combined_view.sql
+-- sql/09_combined_view.sql
 -- Purpose: Join PM2.5 with ERA5 weather data for modeling.
 -- Combines:
 --   - pm25_monthly (PM2.5 + station metadata)

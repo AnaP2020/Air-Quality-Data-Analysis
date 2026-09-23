@@ -1,4 +1,4 @@
--- sql/06_analysis_layer_monthly.sql
+-- sql/04_analysis_layer_monthly.sql
 -- Purpose: Create the monthly analysis-ready view.
 -- Filters: same as pm25_analysis (8 countries, 5 regions, mainland, >=75% coverage)
 -- Also requires the station to appear in the annual view for consistency.

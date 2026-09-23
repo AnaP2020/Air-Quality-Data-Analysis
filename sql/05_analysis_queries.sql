@@ -1,4 +1,4 @@
--- sql/07_analysis_queries.sql
+-- sql/05_analysis_queries.sql
 -- Purpose: Exploratory queries on pm25_monthly and pm25_analysis views.
 -- Findings guide the dashboard and modeling decisions.
 

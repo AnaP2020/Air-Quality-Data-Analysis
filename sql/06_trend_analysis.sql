@@ -1,4 +1,4 @@
--- sql/08_trend_analysis.sql
+-- sql/06_trend_analysis.sql
 -- Purpose: Analyze year-over-year PM2.5 trends by region.
 -- Key concern: Station composition may change over time and bias the trend.
 -- Method: Compare all-station averages with a consistent-station subset.

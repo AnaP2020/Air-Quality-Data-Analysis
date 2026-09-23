@@ -1,4 +1,4 @@
--- sql/10_create_weather_table.sql
+-- sql/08_create_weather_table.sql
 -- Purpose: Store ERA5 monthly weather data, interpolated to PM2.5 station
 --          coordinates. Covers 2015–2023 for the 686 mainland European stations.
 

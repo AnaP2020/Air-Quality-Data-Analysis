@@ -1,4 +1,4 @@
--- sql/04_create_schema_monthly.sql
+-- sql/03_create_schema_monthly.sql
 -- Purpose: Define the raw monthly air quality table.
 -- Same structure as annual_raw, plus a `month` column.
 

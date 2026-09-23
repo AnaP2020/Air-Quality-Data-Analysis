@@ -1,4 +1,4 @@
--- sql/09_dust_signature.sql
+-- sql/07_dust_signature.sql
 -- Purpose: Detect mineral dust contribution by comparing PM10/PM2.5 ratio.
 -- Rationale: Anthropogenic pollution has ratio ~1.0–1.5 (fine particles dominate).
 --            Mineral dust has ratio >2.0 (coarse particles dominate).
