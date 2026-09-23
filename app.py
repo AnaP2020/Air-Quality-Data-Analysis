@@ -135,10 +135,10 @@ else:
 st.markdown("---")
 
 # ---------------------------------------------------------------------------
-# Interactive predictor
+# Scenario comparison tool
 # ---------------------------------------------------------------------------
-st.subheader("🔮 Try the Model")
-st.markdown("*Adjust the scenario to see how the model predicts monthly PM2.5.*")
+st.subheader("🔍 Compare Two Scenarios")
+st.markdown("*Adjust two scenarios side-by-side to see how the model estimates PM2.5 differently.*")
 
 @st.cache_resource
 def load_model():
@@ -146,84 +146,104 @@ def load_model():
 
 model = load_model()
 
-col1, col2, col3, col4 = st.columns(4)
-
-with col1:
-    pred_region = st.selectbox("Region", ["Central Europe", "Iberia"], key="pred_region")
-
-with col2:
-    pred_month = st.slider("Month", 1, 12, 1, key="pred_month",
-                           help="1 = January, 12 = December")
-
-with col3:
-    pred_temp = st.slider("Temperature (°C)", -10, 35, 5, key="pred_temp")
-
-with col4:
-    pred_station_type = st.selectbox("Station type",
-                                     ["background", "industrial", "traffic"],
-                                     key="pred_station_type")
-
-defaults = {
-    "Central Europe": {"lat": 50.0, "lon": 10.0, "dew": 3.0, "wind": 2.0, "press": 990.0, "precip": 50.0},
-    "Iberia":         {"lat": 40.0, "lon": -4.0, "dew": 6.0, "wind": 2.0, "press": 970.0, "precip": 30.0},
+# Region-based defaults and temperature options
+region_config = {
+    "Central Europe": {
+        "lat": 50.0, "lon": 10.0, "dew": 3.0, "wind": 2.0,
+        "press": 990.0, "precip": 50.0,
+        "temps": {"Cold": -5.0, "Typical": 8.0, "Warm": 22.0},
+    },
+    "Iberia": {
+        "lat": 40.0, "lon": -4.0, "dew": 6.0, "wind": 2.0,
+        "press": 970.0, "precip": 30.0,
+        "temps": {"Cold": 5.0, "Typical": 15.0, "Warm": 28.0},
+    },
 }
-d = defaults[pred_region]
 
 area_lookup = {
     "background": "rural",
     "industrial": "urban",
     "traffic": "urban",
 }
-pred_station_area = area_lookup[pred_station_type]
 
-month_sin = np.sin(2 * np.pi * pred_month / 12)
-month_cos = np.cos(2 * np.pi * pred_month / 12)
+def predict_scenario(region, station_type, month, temp_level):
+    """Build the feature row and predict PM2.5 for one scenario."""
+    cfg = region_config[region]
+    temp = cfg["temps"][temp_level]
+    month_sin = np.sin(2 * np.pi * month / 12)
+    month_cos = np.cos(2 * np.pi * month / 12)
+    station_area = area_lookup[station_type]
 
-input_df = pd.DataFrame([{
-    "year": 2023,
-    "month_sin": month_sin,
-    "month_cos": month_cos,
-    "latitude": d["lat"],
-    "longitude": d["lon"],
-    "temp_mean": float(pred_temp),
-    "dewpoint_mean": d["dew"],
-    "wind_mean": d["wind"],
-    "pressure_mean": d["press"],
-    "precip_sum": d["precip"],
-    "region": pred_region,
-    "station_type": pred_station_type,
-    "station_area": pred_station_area,
-}])
+    input_df = pd.DataFrame([{
+        "year": 2023,
+        "month_sin": month_sin,
+        "month_cos": month_cos,
+        "latitude": cfg["lat"],
+        "longitude": cfg["lon"],
+        "temp_mean": temp,
+        "dewpoint_mean": cfg["dew"],
+        "wind_mean": cfg["wind"],
+        "pressure_mean": cfg["press"],
+        "precip_sum": cfg["precip"],
+        "region": region,
+        "station_type": station_type,
+        "station_area": station_area,
+    }])
+    return float(model.predict(input_df)[0])
 
-prediction = model.predict(input_df)[0]
 
-col_a, col_b, col_c = st.columns(3)
+col_a, col_b = st.columns(2)
 
 with col_a:
-    st.metric("Predicted PM2.5", f"{prediction:.1f} µg/m³")
+    st.markdown("##### Scenario A")
+    a_region = st.selectbox("Region", ["Central Europe", "Iberia"], key="a_region")
+    a_stype = st.selectbox("Station type", ["background", "industrial", "traffic"], key="a_stype")
+    a_month = st.slider("Month", 1, 12, 1, key="a_month")
+    a_temp = st.selectbox("Temperature level", ["Cold", "Typical", "Warm"], index=0, key="a_temp")
 
 with col_b:
-    region_baseline = df_full[df_full["region"] == pred_region]["pm25"].mean()
-    diff_pct = ((prediction - region_baseline) / region_baseline) * 100
-    st.metric("vs. Region Average", f"{diff_pct:+.0f}%",
-              delta=f"{prediction - region_baseline:+.1f} µg/m³")
+    st.markdown("##### Scenario B")
+    b_region = st.selectbox("Region", ["Central Europe", "Iberia"], key="b_region", index=0)
+    b_stype = st.selectbox("Station type", ["background", "industrial", "traffic"], key="b_stype", index=0)
+    b_month = st.slider("Month", 1, 12, 7, key="b_month")
+    b_temp = st.selectbox("Temperature level", ["Cold", "Typical", "Warm"], index=2, key="b_temp")
 
-with col_c:
-    if prediction > 15:
-        st.metric("Health Status", "🚨 Above WHO")
-    elif prediction > 5:
-        st.metric("Health Status", "⚠️ Moderate")
-    else:
-        st.metric("Health Status", "✅ Clean")
-
-st.caption(
-    "⚠️ This is an exploratory tool — it shows the model's learned "
-    "relationships, not real-time forecasts. Predictions should be "
-    "interpreted as estimates, not exact values."
-)
+# Compute both predictions
+pred_a = predict_scenario(a_region, a_stype, a_month, a_temp)
+pred_b = predict_scenario(b_region, b_stype, b_month, b_temp)
 
 st.markdown("---")
 
+# Show side-by-side metrics
+col_ma, col_mb, col_diff = st.columns(3)
+
+with col_ma:
+    st.metric("Scenario A Estimate", f"{pred_a:.1f} µg/m³")
+
+with col_mb:
+    st.metric("Scenario B Estimate", f"{pred_b:.1f} µg/m³")
+
+with col_diff:
+    diff = pred_b - pred_a
+    diff_pct = (diff / pred_a) * 100 if pred_a > 0 else 0
+    st.metric("Difference (B − A)", f"{diff:+.1f} µg/m³", f"{diff_pct:+.0f}%")
+
+# Narrative interpretation
+if abs(diff) < 0.5:
+    st.info("The model estimates these two scenarios to be similar in PM2.5.")
+else:
+    higher = "B" if diff > 0 else "A"
+    pct = abs(diff_pct)
+    st.info(
+        f"The model estimates Scenario **{higher}** to be **{pct:.0f}%** higher "
+        f"in PM2.5 than the other scenario."
+    )
+
+st.caption(
+    "⚠️ This is an exploratory tool. It shows the model's learned relationships, "
+    "not real-time forecasts. Scenarios are constrained to typical weather for "
+    "each region to avoid extrapolating beyond the training data."
+)
 # ---------------------------------------------------------------------------
 # Seasonal curve
 # ---------------------------------------------------------------------------
