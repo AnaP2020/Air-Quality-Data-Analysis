@@ -158,7 +158,6 @@ def main() -> None:
     """)
 
     print(f"\nAll CSVs saved to: {OUT_DIR}")
-    print("\nNext: upload these to Tableau Public.")
 
 
 if __name__ == "__main__":
