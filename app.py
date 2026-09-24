@@ -1,6 +1,6 @@
 # app.py
-# Purpose: Streamlit dashboard for PM2.5 analysis across Iberia and Central Europe.
-# Data: EEA Air Quality + ERA5 weather (via MySQL views pm25_monthly and pm25_with_weather).
+# Purpose: Streamlit dashboard for PM2.5 analysis across Europe.
+# Data: EEA Air Quality + ERA5 weather + boundary layer height.
 
 import sys
 from pathlib import Path
@@ -19,7 +19,7 @@ from src.db import get_engine
 # Page configuration
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="PM2.5 Air Quality — Europe 2015–2023",
+    page_title="Air Quality Across Europe — 2015–2023",
     page_icon="🌍",
     layout="wide",
 )
@@ -27,29 +27,28 @@ st.set_page_config(
 # ---------------------------------------------------------------------------
 # Header
 # ---------------------------------------------------------------------------
-st.title("🌍 PM2.5 Air Quality in Europe")
-st.markdown("**Mainland Portugal, Spain, France, and Germany — 2015 to 2023**")
+st.title("🌍 Air Quality Across Europe")
+st.markdown("**An End-to-End Analysis of PM2.5 — 14 countries, 7 regions, 2015–2023**")
 st.markdown("---")
 
 # ---------------------------------------------------------------------------
-# Load data — two views
+# Load data
 # ---------------------------------------------------------------------------
 @st.cache_data
 def load_data():
     engine = get_engine()
     with engine.connect() as conn:
-        monthly = pd.read_sql("SELECT * FROM pm25_monthly", conn)
-        combined = pd.read_sql("SELECT * FROM pm25_with_weather", conn)
+        monthly = pd.read_sql("SELECT * FROM pm25_monthly_ext", conn)
+        combined = pd.read_sql("SELECT * FROM pm25_with_weather_ext", conn)
     return monthly, combined
 
 with st.spinner("Loading data..."):
     df_monthly, df_full = load_data()
 
 # ---------------------------------------------------------------------------
-# Area grouping — collapse 6 categories into 3
+# Area grouping
 # ---------------------------------------------------------------------------
 def group_area(area):
-    """Collapse detailed station areas into 3 broad categories."""
     if area == "urban":
         return "urban"
     if area == "suburban":
@@ -104,6 +103,8 @@ df = df_full[
 st.sidebar.markdown("---")
 st.sidebar.markdown(f"**Filtered data:** {len(df):,} rows")
 st.sidebar.markdown(f"**Stations:** {df['station_id'].nunique()}")
+st.sidebar.markdown(f"**Regions:** {df['region'].nunique()}")
+st.sidebar.markdown(f"**Countries:** {df['country'].nunique()}")
 
 if len(df) == 0:
     st.warning("No data matches the current filters. Please adjust the sidebar selections.")
@@ -116,29 +117,25 @@ col1, col2, col3, col4 = st.columns(4)
 
 overall_avg = df["pm25"].mean()
 n_stations = df["station_id"].nunique()
-n_obs = len(df)
+n_countries = df["country"].nunique()
 
-if len(region_choice) == 2:
-    ce_avg = df[df["region"] == "Central Europe"]["pm25"].mean()
-    ib_avg = df[df["region"] == "Iberia"]["pm25"].mean()
-    col1.metric("Overall Average PM2.5", f"{overall_avg:.2f} µg/m³")
-    col2.metric("Central Europe", f"{ce_avg:.2f} µg/m³", f"+{ce_avg - ib_avg:.2f}")
-    col3.metric("Iberia", f"{ib_avg:.2f} µg/m³")
-    col4.metric("Stations Analyzed", f"{n_stations}")
-else:
-    region_name = region_choice[0] if region_choice else "—"
-    col1.metric("Overall Average PM2.5", f"{overall_avg:.2f} µg/m³")
-    col2.metric(f"{region_name} Avg", f"{overall_avg:.2f} µg/m³")
-    col3.metric("Observations", f"{n_obs:,}")
-    col4.metric("Stations Analyzed", f"{n_stations}")
+# Show cleanest and dirtiest regions
+region_means = df.groupby("region")["pm25"].mean().sort_values()
+cleanest = region_means.index[0]
+dirtiest = region_means.index[-1]
+
+col1.metric("Overall Average PM2.5", f"{overall_avg:.2f} µg/m³")
+col2.metric(f"Cleanest: {cleanest}", f"{region_means.iloc[0]:.2f} µg/m³")
+col3.metric(f"Dirtiest: {dirtiest}", f"{region_means.iloc[-1]:.2f} µg/m³")
+col4.metric("Stations Analyzed", f"{n_stations}")
 
 st.markdown("---")
 
 # ---------------------------------------------------------------------------
-# Scenario comparison tool
+# Scenario comparison
 # ---------------------------------------------------------------------------
 st.subheader("🔍 Compare Two Scenarios")
-st.markdown("*Adjust two scenarios side-by-side to see how the model estimates PM2.5 differently.*")
+st.markdown("*Adjust two scenarios side-by-side to see how the model estimates PM2.5.*")
 
 @st.cache_resource
 def load_model():
@@ -146,17 +143,42 @@ def load_model():
 
 model = load_model()
 
-# Region-based defaults and temperature options
+# Region-specific defaults (including BLH)
 region_config = {
-    "Central Europe": {
-        "lat": 50.0, "lon": 10.0, "dew": 3.0, "wind": 2.0,
-        "press": 990.0, "precip": 50.0,
-        "temps": {"Cold": -5.0, "Typical": 8.0, "Warm": 22.0},
-    },
     "Iberia": {
         "lat": 40.0, "lon": -4.0, "dew": 6.0, "wind": 2.0,
-        "press": 970.0, "precip": 30.0,
+        "press": 970.0, "precip": 30.0, "blh": 520.0,
         "temps": {"Cold": 5.0, "Typical": 15.0, "Warm": 28.0},
+    },
+    "Central Europe": {
+        "lat": 50.0, "lon": 10.0, "dew": 3.0, "wind": 2.0,
+        "press": 990.0, "precip": 50.0, "blh": 555.0,
+        "temps": {"Cold": -5.0, "Typical": 8.0, "Warm": 22.0},
+    },
+    "Western Europe": {
+    "lat": 51.5, "lon": 3.0, "dew": 5.0, "wind": 3.0,
+    "press": 1005.0, "precip": 65.0, "blh": 510.0,
+    "temps": {"Cold": 2.0, "Typical": 10.0, "Warm": 20.0},
+},
+    "Southern Europe": {
+        "lat": 45.0, "lon": 10.0, "dew": 6.0, "wind": 1.5,
+        "press": 985.0, "precip": 60.0, "blh": 440.0,
+        "temps": {"Cold": 2.0, "Typical": 14.0, "Warm": 28.0},
+    },
+    "Eastern Europe": {
+        "lat": 52.0, "lon": 20.0, "dew": 2.0, "wind": 2.5,
+        "press": 995.0, "precip": 40.0, "blh": 570.0,
+        "temps": {"Cold": -8.0, "Typical": 7.0, "Warm": 22.0},
+    },
+    "Nordics": {
+        "lat": 60.0, "lon": 15.0, "dew": 0.0, "wind": 2.5,
+        "press": 1000.0, "precip": 55.0, "blh": 560.0,
+        "temps": {"Cold": -15.0, "Typical": 3.0, "Warm": 18.0},
+    },
+    "Southeastern Europe": {
+        "lat": 39.0, "lon": 35.0, "dew": 4.0, "wind": 2.0,
+        "press": 920.0, "precip": 35.0, "blh": 590.0,
+        "temps": {"Cold": -3.0, "Typical": 12.0, "Warm": 28.0},
     },
 }
 
@@ -167,7 +189,6 @@ area_lookup = {
 }
 
 def predict_scenario(region, station_type, month, temp_level):
-    """Build the feature row and predict PM2.5 for one scenario."""
     cfg = region_config[region]
     temp = cfg["temps"][temp_level]
     month_sin = np.sin(2 * np.pi * month / 12)
@@ -185,6 +206,7 @@ def predict_scenario(region, station_type, month, temp_level):
         "wind_mean": cfg["wind"],
         "pressure_mean": cfg["press"],
         "precip_sum": cfg["precip"],
+        "blh_mean": cfg["blh"],
         "region": region,
         "station_type": station_type,
         "station_area": station_area,
@@ -196,25 +218,23 @@ col_a, col_b = st.columns(2)
 
 with col_a:
     st.markdown("##### Scenario A")
-    a_region = st.selectbox("Region", ["Central Europe", "Iberia"], key="a_region")
+    a_region = st.selectbox("Region", list(region_config.keys()), key="a_region")
     a_stype = st.selectbox("Station type", ["background", "industrial", "traffic"], key="a_stype")
     a_month = st.slider("Month", 1, 12, 1, key="a_month")
     a_temp = st.selectbox("Temperature level", ["Cold", "Typical", "Warm"], index=0, key="a_temp")
 
 with col_b:
     st.markdown("##### Scenario B")
-    b_region = st.selectbox("Region", ["Central Europe", "Iberia"], key="b_region", index=0)
+    b_region = st.selectbox("Region", list(region_config.keys()), key="b_region", index=0)
     b_stype = st.selectbox("Station type", ["background", "industrial", "traffic"], key="b_stype", index=0)
     b_month = st.slider("Month", 1, 12, 7, key="b_month")
     b_temp = st.selectbox("Temperature level", ["Cold", "Typical", "Warm"], index=2, key="b_temp")
 
-# Compute both predictions
 pred_a = predict_scenario(a_region, a_stype, a_month, a_temp)
 pred_b = predict_scenario(b_region, b_stype, b_month, b_temp)
 
 st.markdown("---")
 
-# Show side-by-side metrics
 col_ma, col_mb, col_diff = st.columns(3)
 
 with col_ma:
@@ -228,7 +248,6 @@ with col_diff:
     diff_pct = (diff / pred_a) * 100 if pred_a > 0 else 0
     st.metric("Difference (B − A)", f"{diff:+.1f} µg/m³", f"{diff_pct:+.0f}%")
 
-# Narrative interpretation
 if abs(diff) < 0.5:
     st.info("The model estimates these two scenarios to be similar in PM2.5.")
 else:
@@ -244,6 +263,9 @@ st.caption(
     "not real-time forecasts. Scenarios are constrained to typical weather for "
     "each region to avoid extrapolating beyond the training data."
 )
+
+st.markdown("---")
+
 # ---------------------------------------------------------------------------
 # Seasonal curve
 # ---------------------------------------------------------------------------
@@ -251,6 +273,16 @@ st.subheader("Seasonal Pattern by Region")
 
 seasonal = df.groupby(["region", "month"])["pm25"].mean().reset_index()
 seasonal.columns = ["Region", "Month", "PM2.5"]
+
+region_colors = {
+    "Iberia":              "#ff7f0e",  # orange
+    "Central Europe":      "#1f77b4",  # blue
+    "Western Europe":      "#9467bd",  # purple
+    "Southern Europe":     "#17becf",  # cyan
+    "Eastern Europe":      "#d62728",  # red
+    "Nordics":             "#2ca02c",  # green
+    "Southeastern Europe": "#8c564b",  # brown
+}
 
 fig = px.line(
     seasonal,
@@ -260,6 +292,7 @@ fig = px.line(
     markers=True,
     title="Average Monthly PM2.5",
     labels={"PM2.5": "PM2.5 (µg/m³)"},
+    color_discrete_map=region_colors,
 )
 fig.update_layout(height=400)
 fig.update_xaxes(dtick=1)
@@ -288,8 +321,8 @@ fig_map = px.scatter_map(
                 "latitude": False, "longitude": False},
     color_continuous_scale="RdYlGn_r",
     size_max=12,
-    zoom=4,
-    center={"lat": 45, "lon": 5},
+    zoom=3,
+    center={"lat": 50, "lon": 10},
     map_style="carto-positron",
     labels={"avg_pm25": "Avg PM2.5 (µg/m³)"},
     height=600,
@@ -303,8 +336,8 @@ st.plotly_chart(fig_map, width="stretch")
 st.markdown("""
 *Each dot represents one monitoring station. **Color and size both reflect
 average PM2.5** — redder and larger dots indicate more polluted locations.
-The contrast between Iberia (mostly green/yellow) and Central Europe (orange/red)
-is visually immediate.*
+The contrast across Europe is visually immediate: green Nordics, yellow
+Iberia, orange Central Europe, red Eastern and Southeastern Europe.*
 """)
 
 # ---------------------------------------------------------------------------
@@ -323,6 +356,7 @@ fig_trend = px.line(
     markers=True,
     title="Annual Average PM2.5",
     labels={"PM2.5": "PM2.5 (µg/m³)"},
+    color_discrete_map=region_colors,
 )
 fig_trend.update_layout(height=400)
 fig_trend.update_xaxes(dtick=1)
@@ -330,10 +364,17 @@ fig_trend.update_xaxes(dtick=1)
 st.plotly_chart(fig_trend, width="stretch")
 
 st.markdown("""
-*Both regions have improved since 2015 — Central Europe by ~34%, Iberia by ~16%
-(using consistent stations). The 2020 dip reflects COVID-19 lockdowns;
-the 2022 rebound aligns with post-pandemic recovery and the European energy crisis.*
+*Both clean and polluted regions show improvement since 2015. The 2020 dip
+reflects COVID-19 lockdowns; the 2022 rebound aligns with post-pandemic
+recovery and the European energy crisis.*
 """)
+st.caption(
+    "📊 Data availability note: Southeastern Europe (Turkey) reports through "
+    "2022 only — 2023 data has not been published. Within Western Europe, the "
+    "UK has gaps in 2020–2023 (post-Brexit reporting changes), but Belgium and "
+    "the Netherlands provide continuous coverage, so the regional trend line "
+    "remains complete. All other regions have full 2015–2023 coverage."
+)
 
 # ---------------------------------------------------------------------------
 # Station type breakdown
@@ -351,17 +392,17 @@ fig_stype = px.bar(
     barmode="group",
     title="Average PM2.5 by Station Type",
     labels={"PM2.5": "PM2.5 (µg/m³)"},
-    text_auto=".1f",
+    color_discrete_map=region_colors,
 )
-fig_stype.update_layout(height=400)
+fig_stype.update_layout(height=450)
 
 st.plotly_chart(fig_stype, width="stretch")
 
 st.markdown("""
-*Traffic stations show the highest PM2.5 in both regions — road transport is
-a universal local problem. But **Central Europe's background stations (10.2)
-exceed Iberia's industrial stations (8.8)** — the regional baseline dominates
-the local source type.*
+*Traffic is highest in most regions — but the **regional gap overwhelms
+the source-type gap**. Turkey's background stations exceed every other
+region's traffic stations. "Where you are" matters more than "what kind
+of station you are."*
 """)
 
 # ---------------------------------------------------------------------------
@@ -375,11 +416,11 @@ col_a, col_b = st.columns(2)
 with col_a:
     st.markdown("##### Model Comparison")
     model_df = pd.DataFrame([
-        {"Model": "Linear Regression",  "Test R²": 0.175, "RMSE": 3.359},
-        {"Model": "Random Forest",      "Test R²": 0.365, "RMSE": 2.947},
-        {"Model": "XGBoost (default)",  "Test R²": 0.432, "RMSE": 2.788},
-        {"Model": "XGBoost (tuned)",    "Test R²": 0.481, "RMSE": 2.664},
-    ])
+    {"Model": "Linear Regression",  "Test R²": 0.506, "RMSE": 4.142},
+    {"Model": "Random Forest",      "Test R²": 0.554, "RMSE": 3.935},
+    {"Model": "XGBoost (default)",  "Test R²": 0.614, "RMSE": 3.661},
+    {"Model": "XGBoost (tuned)",    "Test R²": 0.645, "RMSE": 3.514},
+])
 
     fig_models = px.bar(
         model_df,
@@ -396,16 +437,16 @@ with col_a:
 with col_b:
     st.markdown("##### Top Predictors")
     importance_df = pd.DataFrame([
-        {"Feature": "Temperature",       "Importance": 0.125},
-        {"Feature": "Rural-remote area", "Importance": 0.088},
-        {"Feature": "Iberia region",     "Importance": 0.082},
-        {"Feature": "Year",              "Importance": 0.074},
-        {"Feature": "Urban area",        "Importance": 0.069},
-        {"Feature": "Traffic station",   "Importance": 0.062},
-        {"Feature": "Suburban area",     "Importance": 0.062},
-        {"Feature": "Season (cos)",      "Importance": 0.059},
-        {"Feature": "Season (sin)",      "Importance": 0.059},
-        {"Feature": "Precipitation",     "Importance": 0.046},
+        {"Feature": "region_Nordics",              "Importance": 0.284},
+        {"Feature": "region_Eastern Europe",       "Importance": 0.171},
+        {"Feature": "region_Southeastern Europe",  "Importance": 0.102},
+        {"Feature": "region_Iberia",               "Importance": 0.079},
+        {"Feature": "region_Southern Europe",      "Importance": 0.052},
+        {"Feature": "temp_mean",                   "Importance": 0.045},
+        {"Feature": "longitude",                   "Importance": 0.041},
+        {"Feature": "latitude",                    "Importance": 0.029},
+        {"Feature": "month_cos",                   "Importance": 0.027},
+        {"Feature": "blh_mean",                    "Importance": 0.018},
     ])
 
     fig_imp = px.bar(
@@ -420,14 +461,14 @@ with col_b:
     st.plotly_chart(fig_imp, width="stretch")
 
 st.markdown("""
-*Adding ERA5 weather features **more than doubled** the model's explanatory
-power (R² 0.21 → 0.48). Temperature alone is the single most important
-predictor — meteorological conditions, not just source location, drive
-PM2.5 variation.*
+*Adding ERA5 weather features, boundary layer height, and 6 additional
+countries **tripled** the model's explanatory power (R² 0.21 → 0.645).
+The top three regions — Nordics, Eastern Europe, and Southeastern Europe —
+anchor the model's understanding of European pollution regimes.*
 """)
 
 # ---------------------------------------------------------------------------
-# Dust signature — filter-responsive
+# Dust signature
 # ---------------------------------------------------------------------------
 st.markdown("---")
 st.subheader("The Dust Fingerprint")
@@ -457,6 +498,7 @@ else:
         color="Region",
         markers=True,
         title="PM10/PM2.5 Ratio — Fingerprint of Pollution Source",
+        color_discrete_map=region_colors,
     )
     fig_dust.add_hline(
         y=2.0, line_dash="dash", line_color="gray",
@@ -473,9 +515,14 @@ else:
     sources (~1.0–1.5). **Iberia's ratio is consistently higher year-round and
     peaks in summer** — direct evidence of Saharan dust transport.*
     """)
+    st.caption(
+    "Note: The Nordic spring spike (April) reflects road dust — studded tires "
+    "and winter sand release coarse PM10 when snow melts. This is a "
+    "well-documented Nordic phenomenon, not a data error."
+)
 
 # ---------------------------------------------------------------------------
 # Footer
 # ---------------------------------------------------------------------------
 st.markdown("---")
-st.caption("Built with Streamlit · Data: EEA + ERA5 · Model: XGBoost (R² = 0.48)")
+st.caption("Built with Streamlit · Data: EEA + ERA5 · Model: XGBoost (R² = 0.645)")
