@@ -15,8 +15,8 @@ data/processed/
 *.parquet
 *.csv
 
-# Model artifacts
-models/*.joblib
+# Model artifacts (anywhere in the repo)
+*.joblib
 
 # Dashboard CSVs
 data/processed/dashboard/
