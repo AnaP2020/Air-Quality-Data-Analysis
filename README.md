@@ -1,15 +1,12 @@
-# Air Quality in Iberia and Central Europe: An End-to-End Analysis
+# Air Quality Across Europe: An End-to-End Analysis of PM2.5
 
 An end-to-end data analytics and data science project analyzing **PM2.5 air
-pollution** across **mainland Portugal, Spain, France, and Germany** from
+pollution** across **14 European countries, grouped into 7 regions**, from
 2015 to 2023.
 
-This project combines **descriptive analytics** (SQL, statistical tests, and
-a Tableau dashboard) with **predictive modeling** (machine learning) to answer
-two questions:
-
-1. **What drives PM2.5 variation across Europe?**
-2. **Can we predict future PM2.5 levels using station metadata and weather data?**
+This project combines **descriptive analytics** (SQL, statistical tests,
+interactive dashboard) with **predictive modeling** (machine learning) to
+answer three policy-relevant questions about European air quality.
 
 ---
 
@@ -21,6 +18,8 @@ two questions:
 - [Project Architecture](#project-architecture)
 - [Repository Structure](#repository-structure)
 - [Model Performance](#model-performance)
+- [Methodology: Four Experiments](#methodology-four-experiments)
+- [Data Limitations](#data-limitations)
 - [How to Reproduce](#how-to-reproduce)
 - [Technologies Used](#technologies-used)
 - [Author](#author)
@@ -29,124 +28,126 @@ two questions:
 
 ## Business Problem
 
-### The Issue
+> *This project is structured as if commissioned by a European air quality
+> policy team. The questions and methodology reflect real analytical work
+> being done at the EEA and similar organizations.*
 
-Fine particulate matter (PM2.5) is one of the most harmful air pollutants,
-linked to respiratory disease, cardiovascular problems, and premature death.
-The WHO recommends annual PM2.5 concentrations **below 5 µg/m³**, but most
-European urban areas exceed this threshold.
+### The Client
 
-### The Questions
+A **European air quality policy team** (modeled on the European Environment
+Agency and national environmental agencies).
 
-This project investigates three questions:
+### The Brief
 
-1. **Do southern (Iberia) and central (France, Germany) European regions
-   have different PM2.5 patterns?** Are they driven by the same sources?
+Identify **where**, **when**, and **why** PM2.5 pollution is worst across
+Europe — to prioritize intervention funding and design region-specific
+policies.
 
-2. **How has PM2.5 changed over time?** Is the improvement real, or an
-   artifact of monitoring network changes?
+### The Three Questions
 
-3. **What predicts PM2.5?** How much can weather variables improve a
-   predictive model?
+1. **WHERE is the problem worst?**
+   Which regions and countries have the highest PM2.5, and how big is the
+   inequality between them?
+
+2. **WHEN does it peak?**
+   Do all regions follow the same seasonal pattern, or do different regions
+   need different intervention calendars?
+
+3. **WHAT can we predict and control?**
+   Which factors — weather, geography, source type — drive PM2.5, and can
+   we build a model to support policy scenario testing?
+
+### Deliverables
+
+| Deliverable | Purpose |
+|-------------|---------|
+| Regional inequality analysis | Priority ranking for intervention funding |
+| Seasonal regime classification | Region-specific intervention timing |
+| Predictive model (R² = 0.645) | Scenario testing for policy decisions |
+| Interactive dashboard | Stakeholder access to findings |
+| Data limitations report | Honest scoping of what the model can and cannot do |
 
 ### Why It Matters
 
-Understanding **which factors drive PM2.5** — and how those factors differ
-by region — allows policymakers to target interventions appropriately:
-winter heating rules in Central Europe vs. dust-event alerts in Iberia.
+PM2.5 is one of the most harmful air pollutants, linked to respiratory
+disease, cardiovascular problems, and premature death. The WHO recommends
+annual concentrations **below 5 µg/m³** — but most European urban areas
+exceed this threshold. Understanding which factors drive PM2.5, and how
+those factors differ by region, allows policymakers to target interventions
+appropriately.
 
 ### Success Criteria
 
-- A reproducible SQL pipeline that produces clean, analysis-ready data
+- A reproducible SQL + Python pipeline producing clean, analysis-ready data
 - Statistically valid regional comparisons
-- A model with R² ≥ 0.30 on held-out future data (2022–2023)
+- A model with R² ≥ 0.40 on held-out future data (2022–2023)
 - A dashboard that communicates findings for non-technical stakeholders
 
 ---
 
 ## Key Findings
 
-### 1. Two distinct pollution regimes
+### 1. European PM2.5 varies 3.3× across regions
 
-Iberia and Central Europe show **fundamentally different seasonal patterns**,
-revealing different pollution sources.
+The gap between cleanest and dirtiest regions is **continental in scale**.
 
-| Region | Seasonal peak | Likely driver |
-|--------|--------------|---------------|
-| **Central Europe** | Winter (February: 14.25 µg/m³) | Anthropogenic — heating + traffic |
-| **Iberia** | Summer (July: 9.27 µg/m³) | Natural — Saharan dust transport |
+| Rank | Region | Mean PM2.5 | Countries |
+|------|--------|-----------|-----------|
+| 1 | Southeastern Europe | **21.50 µg/m³** | TR |
+| 2 | Eastern Europe | 19.49 | PL, RO |
+| 3 | Southern Europe | 14.36 | IT |
+| 4 | Western Europe | 13.20 | GB, BE, NL |
+| 5 | Central Europe | 10.69 | FR, DE |
+| 6 | Iberia | 9.17 | PT, ES |
+| 7 | **Nordics** | **6.49 µg/m³** | SE, FI, NO |
 
-**July is the only month when Iberia exceeds Central Europe** in PM2.5.
-This crossover is the signature of a dust-dominated rather than
-combustion-dominated regime.
+Kruskal-Wallis H = 19,037, p < 0.001. The regions differ significantly.
 
-### 2. The regional gap is real, not compositional
+### 2. Four distinct seasonal regimes exist
 
-Central Europe's average PM2.5 is **~17% higher** than Iberia's
-(10.69 vs 9.17 µg/m³; Mann-Whitney U, p < 0.001).
+Different regions need different intervention calendars:
 
-Crucially, the gap holds **within every station type**:
+- **Extreme winter peaks:** Eastern Europe (Jan: 30.9) and Southeastern
+  Europe (Nov: 31.0) — coal-driven, health-critical
+- **Moderate winter peaks:** Central and Southern Europe — heating + traffic
+- **Flatter Mediterranean:** Iberia peaks mildly in summer — Saharan dust
+- **Temperate maritime:** Western Europe peaks in **April**, not winter —
+  heating-independent baseline
 
-| Type | Central Europe | Iberia | Gap |
-|------|----------------|--------|-----|
-| background | 10.17 | 8.59 | +18% |
-| industrial | 11.56 | 8.78 | +32% |
-| traffic | 11.61 | 10.23 | +13% |
+### 3. The regional baseline dominates station type
 
-Central Europe's *background* stations (10.17) exceed Iberia's *industrial*
-stations (8.78). The regional baseline dominates the local station type.
+Traffic is highest in 5 of 7 regions, but the **regional gap overwhelms
+the source-type gap**. Turkey's *background* stations (20.05 µg/m³) exceed
+every other region's *traffic* stations. Where you are matters more than
+what kind of station you are.
 
-### 3. Both regions improved, but the trend is not monotonic
+### 4. The pollution gradient is east-west, not north-south
 
-From 2015 to 2023, PM2.5 fell in both regions — but the pattern reveals
-the impact of external shocks:
+Spearman correlations: `longitude` (+0.36) is a stronger predictor than
+`latitude` (+0.05). The main pollution axis runs west → east, not south → north.
 
-- **Central Europe:** 13.29 → 8.81 µg/m³ (−34%, using consistent stations)
-- **Iberia:** 9.93 → 8.32 µg/m³ (−16%)
-- **2020 dip:** COVID-19 lockdowns reduced both regions
-- **2022 rebound:** Post-COVID recovery plus the European energy crisis
+### 5. Weather and physical conditions drive the model
 
-The composition-bias check (restricting to stations present in all 9 years)
-confirms the trend is **real**, not an artifact of new clean stations
-entering the network.
+Adding ERA5 weather features, **boundary layer height** (BLH), and 6 extra
+countries **tripled** the model's explanatory power (R² 0.21 → **0.645**).
 
-### 4. Weather is the strongest predictor of PM2.5
+**Boundary layer height** — the atmospheric mixing layer — was the single
+most effective feature addition, improving every model class. When the BLH
+collapses (winter high-pressure systems), pollution concentrates near the
+surface.
 
-Adding ERA5 weather data to the model **more than doubled** its explanatory
-power on held-out future data:
+### 6. The dust fingerprint is confined to Iberia
 
-| Metric | Without weather | With weather | Change |
-|--------|----------------|--------------|--------|
-| Test R² | 0.210 | **0.481** | **+129%** |
-| Test RMSE | 3.495 | **2.664** | −24% |
-| Test MAE | 2.568 | **1.983** | −23% |
+The PM10/PM2.5 ratio — a fingerprint of pollution source — is highest in
+Iberia year-round and peaks in summer. This confirms **Saharan dust
+transport** as a distinct pollution source in the Iberian Peninsula.
 
-**Temperature alone** became the single most important predictor (importance
-0.125), exceeding every station characteristic and even the regional label.
-Weather features collectively contributed **~29% of total predictive signal**.
+### 7. Model limitations and honest scope
 
-### 5. Traffic is the dominant local source — but region matters more
-
-Traffic stations show the highest PM2.5 in *both* regions, confirming road
-transport as the universal local problem. But the *regional baseline* shifts
-the entire distribution: a "clean" background site in Central Europe can be
-dirtier than an industrial site in Iberia.
-
-### 6. The dust fingerprint: PM10/PM2.5 ratio
-
-The ratio of PM10 to PM2.5 is a fingerprint of pollution source:
-
-- **Anthropogenic** sources (traffic, heating): ratio ~1.0–1.5
-- **Mineral dust** sources (Sahara): ratio >2.0
-
-| Region | Winter | Summer |
-|--------|--------|--------|
-| Central Europe | 1.38–1.51 | 1.85–1.99 |
-| Iberia | 1.68–1.96 | **2.15–2.32** |
-
-Iberia's ratio is **1.23× higher** year-round and peaks in August (2.32),
-directly confirming Saharan dust as a distinct pollution source in the
-Iberian Peninsula.
+The tuned XGBoost achieves **R² = 0.645** on held-out future data
+(2022–2023), with **extreme-value bias reduced to −5.94 µg/m³** (down from
+−10.95 in the initial 2-region model). The model still underestimates the
+worst pollution events — a data scarcity problem, not a modeling failure.
 
 ---
 
@@ -154,7 +155,7 @@ Iberian Peninsula.
 
 This project uses two public datasets, both free and openly licensed.
 
-### 1. EEA Air Quality In-Situ Measurement Station Data
+### 1. European Environment Agency Air Quality In-Situ Measurement Station Data
 
 **What it is:** Ground-level measurements of NO₂, O₃, PM10, PM2.5, and SO₂
 from official European monitoring stations.
@@ -166,27 +167,25 @@ from official European monitoring stations.
 | Version | v3 |
 | Coverage | 2015–2023, pan-European |
 | Format | Parquet (annual, monthly, and hourly aggregates) |
-| Volume used | ~25,000 station-years (annual) and ~309,000 station-months (monthly) |
+| Volume used | 5,906 station-years (annual) and 70,073 station-months (monthly) |
 
-**Why this source:** It provides **consistent, quality-controlled** measurements
-with documented **coverage metadata** (`cov.year.PM2.5`), allowing us to
-exclude stations with incomplete records. The dataset is a benchmark used
-in published air-quality research.
+**Why this source:** Consistent, quality-controlled measurements with
+documented **coverage metadata** (`cov_pm25`), allowing exclusion of
+stations with incomplete records. The dataset is a benchmark used in
+published air-quality research.
 
 **Filtering applied:**
-- Restricted to four focus countries: **ES, PT, FR, DE**
-- Restricted to **mainland Europe** (lat 35–60°N, lon −10 to 30°E) to
-  exclude climatologically distinct overseas territories (Canary Islands,
-  Azores, Caribbean, Réunion)
+- Restricted to **14 focus countries**: PT, ES, FR, DE, IT, PL, SE, FI, NO, GB, RO, TR, BE, NL
+- Restricted to **mainland Europe** (latitude 35–72°N, longitude −10 to 46°E)
 - Required **≥ 75% data coverage** for PM2.5 (standard for a valid annual mean)
 
-**Final analysis set:** 686 stations × 108 months = **42,697 station-months**
+**Final analysis set:** 1,235 stations × up to 108 months = **70,073 station-months**
 
 ### 2. ERA5 Reanalysis Weather Data
 
-**What it is:** A **global atmospheric reanalysis** product — the ECMWF's
-best-estimate reconstruction of past weather using a physics-based model
-combined with observations.
+**What it is:** A **global atmospheric reanalysis** — the ECMWF's best-estimate
+reconstruction of past weather using a physics-based model combined with
+observations.
 
 | Property | Value |
 |----------|-------|
@@ -194,20 +193,20 @@ combined with observations.
 | URL | [cds.climate.copernicus.eu](https://cds.climate.copernicus.eu/) |
 | Dataset | `reanalysis-era5-single-levels-monthly-means` |
 | Coverage | 2015–2023, global, 0.25° × 0.25° grid |
-| Variables used | 2m temperature, 2m dewpoint, 10m u/v wind, surface pressure, total precipitation |
+| Variables used | 2m temperature, 2m dewpoint, 10m u/v wind, surface pressure, total precipitation, **boundary layer height** |
 
-**Why this source:** Unlike station-based weather data (which is spatially
-sparse), ERA5 provides **weather values at any coordinate on Earth**, so
-every PM2.5 station receives a physically consistent weather estimate —
-even remote sites.
+**Why this source:** Unlike station-based weather data (spatially sparse),
+ERA5 provides **weather values at any coordinate**, so every PM2.5 station
+receives a physically consistent weather estimate.
 
-**Interpolation method:** Linear interpolation from the ERA5 grid to each
-station's exact coordinates, producing monthly values for all 686 stations.
+**Boundary layer height** was added as a separate variable after experiments
+showed it improved the model — it captures the atmospheric mechanism that
+concentrates pollutants near the surface.
 
-**Why not Open-Meteo?** An initial attempt using [Open-Meteo](https://open-meteo.com/)
-station data proved insufficient: median distance from a PM2.5 station to
-its nearest weather station was **92 km**, with 45% of stations over 100 km.
-ERA5 eliminates this problem entirely.
+**Why not Open-Meteo?** An initial attempt using Open-Meteo station data
+proved insufficient: median distance from a PM2.5 station to its nearest
+weather station was **92 km**, with 45% of stations over 100 km. ERA5
+eliminates this problem entirely.
 
 ---
 
@@ -225,28 +224,28 @@ The pipeline flows through five stages:
 
 **1. Data Acquisition**
 - Download EEA Parquet files from Zenodo
-- Download ERA5 NetCDF from Copernicus CDS
+- Download ERA5 NetCDF from Copernicus CDS (including boundary layer height)
 - Export to CSVs with NULL-aware encoding
 
-**2. Data Loading & Cleaning (SQL)**
-- Load raw tables into MySQL
+**2. Data Loading & Cleaning (Python + SQL)**
+- Load raw tables into MySQL via portable Python loaders
+- Apply coverage filters (≥ 75%) and mainland-Europe geographic bounds
 - Handle blanks vs NULLs correctly
-- Apply coverage filters (≥75%)
-- Restrict to mainland Europe
 
 **3. Transformation & Joining (SQL)**
 - Build annual and monthly analysis views
-- Consistent station universe between annual and monthly
-- Join ERA5 weather to PM2.5 measurements
+- Assign 7 regions across 14 countries
+- Join ERA5 weather and boundary layer height to PM2.5 measurements
 
 **4. Analysis & Modeling (Python)**
-- Exploratory data analysis (EDA) with statistical tests
+- Exploratory data analysis with statistical tests (Kruskal-Wallis, Spearman)
 - Feature engineering (cyclical encoding, one-hot, scaling)
-- Train/test split by time (2015–2021 / 2022–2023)
+- Temporal train/test split (2015–2021 / 2022–2023)
 - Train 4 models, tune the best, evaluate
+- Four supplementary experiments: BLH, extended countries, per-region, SHAP
 
 **5. Communication (Streamlit + Slides)**
-- Interactive Streamlit dashboard for stakeholders
+- Interactive dashboard for stakeholder exploration
 - Presentation telling the analytical story
 
 ### Two Analytical Tracks
@@ -257,12 +256,12 @@ Both Case Study tracks share the same data layer but diverge in output:
 |---|---|---|
 | **Focus** | Descriptive analysis | Predictive modeling |
 | **Methods** | SQL, statistical tests | ML, feature engineering |
-| **Outputs** | KPIs, dashboard | Trained model (R² = 0.48) |
+| **Outputs** | KPIs, dashboard | Trained model (R² = 0.645) |
 | **Rubric** | Case Study 2 | Case Study 1 |
 | **Artifacts** | Streamlit dashboard, findings | Jupyter notebooks, `xgb_pm25_with_weather.joblib` |
 
 Both tracks converge on the same deliverable: **a coherent story about PM2.5
-pollution in mainland Europe, with actionable insights and a working prediction tool.**
+pollution across Europe, with actionable insights and a working prediction tool.**
 
 ---
 
@@ -273,6 +272,7 @@ Final Project/
 ├── README.md                       This file
 ├── Architecture.md                 Original project plan (kept for reference)
 ├── requirements.txt                Python dependencies
+├── app.py                          Streamlit dashboard
 ├── .env                            MySQL credentials (not tracked)
 ├── .gitignore                      Ignored files
 │
@@ -282,59 +282,79 @@ Final Project/
 │   │   ├── annual.parquet          EEA annual aggregates
 │   │   ├── monthly.parquet         EEA monthly aggregates
 │   │   ├── era5_meteo.nc           ERA5 meteo (temp, wind, pressure)
-│   │   └── era5_precip.nc          ERA5 precipitation
+│   │   ├── era5_precip.nc          ERA5 precipitation
+│   │   ├── era5_blh.nc             ERA5 boundary layer height
+│   │   └── era5_ext_*.nc           Extended ERA5 (all 14 countries)
 │   └── processed/                  Intermediate CSVs
-│       ├── annual_raw.csv          For MySQL load
-│       ├── monthly_raw.csv         For MySQL load
-│       └── weather_era5.csv        Interpolated weather at stations
+│       ├── annual_raw.csv
+│       ├── monthly_raw.csv
+│       ├── weather_era5_ext.csv    Weather at station coordinates
+│       ├── weather_blh_ext.csv     BLH at station coordinates
+│       └── dashboard/              CSV exports for the dashboard
 │
 ├── sql/                            SQL pipeline (run in order)
 │   ├── 01_create_schema.sql        Annual table
-│   ├── 02_load_data.sql            Annual load
-│   ├── 03_analysis_layer.sql       Annual analysis view
-│   ├── 04_create_schema_monthly.sql Monthly table
-│   ├── 05_load_monthly.sql         Monthly load
-│   ├── 06_analysis_layer_monthly.sql Monthly analysis view
-│   ├── 07_analysis_queries.sql     EDA queries
-│   ├── 08_trend_analysis.sql       Year-over-year trend
-│   ├── 09_dust_signature.sql       PM10/PM2.5 ratio analysis
-│   ├── 10_create_weather_table.sql Weather table
-│   ├── 11_load_weather.sql         Weather load
-│   └── 12_combined_view.sql        Combined PM2.5 + weather view
+│   ├── 02_analysis_layer.sql       Annual analysis view
+│   ├── 03_create_schema_monthly.sql
+│   ├── 04_analysis_layer_monthly.sql
+│   ├── 05_analysis_queries.sql     EDA queries
+│   ├── 06_trend_analysis.sql       Year-over-year trend
+│   ├── 07_dust_signature.sql       PM10/PM2.5 ratio analysis
+│   ├── 08_create_weather_table.sql Weather table
+│   ├── 09_combined_view.sql        Combined PM2.5 + weather view
+│   └── 10_combined_view_blh.sql    Combined view + BLH
 │
-├── src/                            Python utilities
-│   ├── __init__.py                 Package marker
+├── src/                            Production pipeline scripts
 │   ├── db.py                       MySQL connection
-│   ├── export_to_csv.py            Parquet → CSV (NULL-safe)
-│   ├── fetch_era5.py               Download ERA5 from CDS
-│   ├── era5_inspect.py             NetCDF structure check
+│   ├── export_to_csv.py            Parquet → CSV
+│   ├── load_*_to_mysql.py          Portable Python loaders
+│   ├── fetch_era5*.py              ERA5 download scripts
 │   ├── era5_to_stations.py         Grid → station interpolation
-│   ├── fetch_weather.py            Open-Meteo attempt (documented iteration)
-│   └── check_weather_coverage.py   Coverage validation
+│   └── export_dashboard_csvs.py    Dashboard CSV export
 │
 ├── notebooks/                      Analysis notebooks
 │   ├── 01_data_loading_and_check.ipynb   Data inspection
-│   ├── 02_eda_air_quality.ipynb          EDA + statistics
-│   └── 03_modeling_pm25.ipynb            ML modeling
+│   ├── 02_eda_air_quality.ipynb          EDA for 7 regions
+│   ├── 03_modeling_pm25.ipynb            Final production model
+│   └── 04_modeling_experiments.ipynb     Experiment narrative
+│
+├── experiments/                    Modeling experiments
+│   ├── README.md                   Full experiment log with verdicts
+│   ├── baseline/                   Baseline model snapshot (R² = 0.596)
+│   ├── blh/                        BLH experiment (R² = 0.632)
+│   ├── countries/                  Extended-country pipeline (SQL, interpolation)
+│   ├── per_region/                 Per-region models (insight only)
+│   └── shap/                       SHAP analysis + plots
 │
 ├── models/                         Model artifacts (not tracked)
-│   ├── README.md                   Model documentation
-│   └── xgb_pm25_with_weather.joblib Trained XGBoost pipeline
+│   ├── README.md
+│   └── xgb_pm25_with_weather.joblib
 │
-└── dashboard/                      Tableau dashboard (link only)
-    └── README.md                   Dashboard documentation
+└── reports/                        Diagrams and images
+    └── data_pipeline.png
 ```
+
+**Reading order for reviewers:**
+
+1. This README (you are here)
+2. `notebooks/02_eda_air_quality.ipynb` — the analytical story
+3. `notebooks/03_modeling_pm25.ipynb` — the final model
+4. `notebooks/04_modeling_experiments.ipynb` — the journey
+5. `sql/` and `src/` — the reproducible pipeline
+
+---
 
 ## Model Performance
 
 ### Objective
 
 Predict **monthly PM2.5 concentration** (µg/m³) using station metadata,
-seasonal timing, geographic position, and ERA5 weather features.
+seasonal timing, geographic position, ERA5 weather, and boundary layer height.
 
 ### Validation Strategy
 
-**Temporal train/test split** — train on 2015–2021, test on 2022–2023.
+**Temporal train/test split** — train on 2015–2021 (49,700 rows), test on
+2022–2023 (20,373 rows).
 
 This is more honest than a random split because it mirrors the real use case:
 predicting *future* pollution from *past* patterns. It also avoids the
@@ -344,76 +364,212 @@ optimistic bias that random splits introduce when data has temporal structure.
 
 | Model | Test RMSE | Test MAE | Test R² | Notes |
 |-------|-----------|----------|---------|-------|
-| Linear Regression | 3.359 | 2.509 | 0.175 | Baseline |
-| Random Forest | 2.947 | 2.239 | 0.365 | Severe overfitting (train R² 0.973) |
-| XGBoost (default) | 2.788 | 2.066 | 0.432 | Built-in shrinkage helps |
-| **XGBoost (tuned)** | **2.664** | **1.983** | **0.481** | **Best model** |
+| Linear Regression (log) | 4.142 | 2.545 | 0.506 | Log-transformed target |
+| Random Forest | 3.935 | 2.479 | 0.554 | Severe overfitting (train R² 0.975) |
+| XGBoost (default) | 3.661 | 2.243 | 0.614 | Built-in shrinkage helps |
+| **XGBoost (tuned)** | **3.514** | **2.218** | **0.645** | **Best model** |
 
-### Impact of Weather Features
+### Model Progression Across the Project
 
-The single biggest improvement came from adding ERA5 weather data:
+| Configuration | Test R² |
+|---------------|---------|
+| 2 regions, no weather | 0.210 |
+| 2 regions, with weather | 0.481 |
+| 5 regions (8 countries), with weather | 0.596 |
+| 5 regions, with weather + BLH | 0.632 |
+| 7 regions (12 countries), with weather + BLH | 0.628 |
+| **7 regions (14 countries), with weather + BLH** | **0.645** |
 
-| Metric | Without weather | With weather | Change |
-|--------|----------------|--------------|--------|
-| Test R² | 0.210 | **0.481** | **+129%** |
-| Test RMSE | 3.495 | **2.664** | −24% |
-| Test MAE | 2.568 | **1.983** | −23% |
-
-**Interpretation:** Weather variables — especially temperature — are more
-important than station metadata for predicting monthly PM2.5. This confirms
-that meteorological conditions, not just source location, drive pollution
-variation.
+**The three biggest contributors:**
+1. **ERA5 weather features:** +0.27 R²
+2. **Boundary layer height:** +0.04 R²
+3. **Extended country coverage (BE + NL):** +0.017 R²
 
 ### Top Predictors (Feature Importance)
 
 | Rank | Feature | Importance |
 |------|---------|-----------|
-| 1 | **Temperature** | 0.125 |
-| 2 | Station area (remote/rural) | 0.088 |
-| 3 | Region (Iberia) | 0.082 |
-| 4 | Year | 0.074 |
-| 5 | Station area (urban) | 0.069 |
-| 6 | Station type (traffic) | 0.062 |
-| 7 | Station area (suburban) | 0.062 |
-| 8–9 | Seasonality (month_sin + month_cos) | 0.118 combined |
-| 10–15 | Precipitation, dewpoint, pressure, latitude, wind, longitude | ~0.22 combined |
+| 1 | `region_Nordics` | 0.284 |
+| 2 | `region_Eastern Europe` | 0.171 |
+| 3 | `region_Southeastern Europe` | 0.102 |
+| 4 | `region_Iberia` | 0.079 |
+| 5 | `region_Southern Europe` | 0.052 |
+| 6 | `temp_mean` | 0.045 |
+| 7 | `longitude` | 0.041 |
+| 8 | `latitude` | 0.029 |
+| 9 | `month_cos` | 0.027 |
+| 10 | `blh_mean` | 0.018 |
 
-**Weather features contribute ~29% of total predictive signal.**
+**Regional signals dominate** — the top 3 regions account for ~56% of
+importance. Weather features contribute meaningfully, and `blh_mean`
+entered the top 10 on the final model.
+
+### Extreme-Value Performance
+
+| Metric | Value |
+|--------|-------|
+| Number of extreme samples (PM2.5 ≥ 30) | 208 |
+| RMSE on extreme samples | 16.45 µg/m³ |
+| Bias on extreme samples | **−5.94 µg/m³** (underestimates) |
+
+**The model systematically underestimates extreme events by ~6 µg/m³** —
+down from ~11 in the initial 2-region model. Adding countries more than
+doubled the number of extreme samples (95 → 208), substantially improving
+extreme prediction.
 
 ### What Would Improve It Further
 
-The model reaches **R² = 0.48** with the features available. Higher performance
-would require data we don't have here:
-
 - **Hourly meteorology** — daily temperature inversions drive daily spikes
-- **Emission inventories** — actual traffic and industrial activity at each site
-- **Satellite aerosol data** — MODIS or Sentinel-5P for spatially continuous PM2.5
+- **Emission inventories** — actual traffic and industrial activity
+- **Satellite aerosol data** — MODIS or Sentinel-5P for continuous coverage
 - **Wildfire records** — major contributor to Iberian summer spikes
-- **Local geography** — street canyons, valley topography, proximity to highways
+- **Local geography** — street canyons, valley topography
 
 This is documented as future work.
 
 ### Model Artifact
 
-The tuned pipeline (preprocessing + XGBoost) is saved to:
-models/xgb_pm25_with_weather.joblib
+The tuned pipeline (preprocessing + XGBoost) is saved to: models/xgb_pm25_with_weather.joblib
 
 It can be loaded with `joblib.load()` and used to predict PM2.5 for any new
 observation with the same feature schema.
 
 ---
 
+## Methodology: Four Experiments
+
+Beyond the baseline model, we tested four hypotheses about improving PM2.5
+prediction. Each is documented in full in `experiments/README.md`.
+
+### Experiment 1 — Boundary Layer Height ✅ Adopted
+
+**Hypothesis:** Adding ERA5 boundary layer height as a feature will improve
+the model, especially for extreme events.
+
+**Result:** Test R² rose from 0.596 → 0.632. Every model class improved.
+Extreme-value bias dropped from −10.95 → −9.67 µg/m³.
+
+**Verdict:** Adopted. Boundary layer height is a first-order physical driver.
+
+### Experiment 2 — Extended Countries ✅ Adopted
+
+**Hypothesis:** Adding more European countries (NO, GB, RO, TR) will
+increase extreme-value training samples and reduce bias.
+
+**Result:** Extreme-value bias nearly halved (−9.67 → −5.77 µg/m³). Overall
+R² barely changed (−0.004, within noise). Extreme samples doubled (95 → 208).
+
+**Verdict:** Adopted. The extreme-value improvement was the goal.
+
+### Experiment 3 — Per-Region Models ⚠️ Insight Only
+
+**Hypothesis:** Training one model per region will reveal which features
+matter most where.
+
+**Result:** Weighted-average per-region R² = 0.556 (worse than the global
+0.628). The global model captures regional differences more efficiently.
+
+**But the analysis revealed** that different regions have different top
+drivers:
+- **Eastern Europe:** temperature (coal heating)
+- **Iberia:** traffic station (local sources)
+- **Nordics:** boundary layer height (physical trapping)
+
+**Verdict:** Not adopted for production. Kept as insight for policy
+interpretation.
+
+### Experiment 4 — SHAP Analysis ✅ Insight Only
+
+**Hypothesis:** SHAP will explain *why* the model predicts what it does.
+
+**Result:** SHAP confirmed the physics — `blh_mean`, `temp_mean`, and `year`
+are top signals. Geography (`longitude`) dominates as a continuous gradient,
+not discrete regions.
+
+**Verdict:** Insight only. SHAP doesn't change the model — it explains it.
+
+### What We Learned
+
+1. **Physics matters.** Boundary layer height — a first-order physical
+   driver — was the most effective single feature addition.
+2. **More data helps extremes.** Adding countries doubled extreme samples
+   and halved extreme bias.
+3. **The global model beats specialization.** Per-region models were worse
+   on average — the region feature already captures what matters.
+4. **Explainability adds value.** SHAP confirmed the physics and revealed
+   the continuous spatial gradient behind regional differences.
+
+---
+
+## Data Limitations
+
+### Temporal Coverage Gaps
+
+Two regions have incomplete year coverage in the EEA dataset:
+
+| Region | Coverage | Missing |
+|--------|----------|---------|
+| **Southeastern Europe (TR)** | 2015–2022 | 2023 not yet published |
+| **Western Europe** | 2015–2023 | Continuous (BE + NL fill UK gaps) |
+
+**Within Western Europe:** The UK has substantial gaps — solid data 2015–2019,
+none in 2020–2021, and only token coverage 2022–2023. This likely reflects
+post-Brexit changes to EEA reporting. Belgium and the Netherlands provide
+**continuous 2015–2023 coverage**, so the regional trend line remains intact.
+
+**How we handled this:**
+- Documented the gaps rather than imputing values
+- Preserved UK data for training (2015–2019 is still valid signal)
+- Noted the gaps in the dashboard caption and in the notebooks
+
+### Other Limitations
+
+**1. Extreme-value prediction.**
+The model underestimates extreme PM2.5 events (bias −5.94 µg/m³). This is a
+data scarcity problem, not a modeling failure — only 208 of 20,373 test
+samples fall in the extreme range. Further improvement requires granular
+data (hourly meteorology, emission inventories, satellite observations).
+
+**2. Monthly aggregation.**
+The model operates on monthly averages. Daily pollution spikes (from
+temperature inversions, dust events, or wildfire smoke) are averaged out.
+
+**3. Station-type composition varies by region.**
+Iberia has 27% industrial stations; Eastern Europe has 86% background
+stations. This compositional difference affects regional averages. We
+documented it via chi-square testing (Cramér's V = 0.30).
+
+**4. Sample size varies across regions.**
+Western Europe has 152 stations, Eastern Europe has 107, but Southeastern
+Europe has 117 and Southern Europe has 70. Smaller regions have noisier
+regional averages.
+
+**5. Feature importance is not causation.**
+The model identifies statistical associations. "Temperature matters" does
+not mean "if we raise temperature, PM2.5 falls" — it means the two are
+correlated across the historical record.
+
+### How These Limitations Are Communicated
+
+- **In the dashboard:** captions and disclaimers on the trend chart and
+  scenario comparison tool
+- **In the notebooks:** findings sections explicitly discuss model bias
+- **In the presentation:** limitations are presented as a dedicated slide
+  with next steps
+
+---
+
 ## How to Reproduce
 
-This project is fully reproducible from public data sources. Follow the steps
-below to rebuild the pipeline, models, and dashboard from scratch.
+This project is fully reproducible from public data sources. Follow the
+steps below to rebuild the pipeline, model, and dashboard from scratch.
 
 ### Prerequisites
 
 - **Python 3.13+**
 - **MySQL 8.0+** (server running locally)
 - **VS Code** (recommended) or any Python IDE
-- **Tableau Public account** (free) — optional, only for the dashboard
+- **Copernicus CDS account** (free) — for ERA5 weather data
 
 ### Step 1 — Clone the Repository
 
@@ -452,15 +608,6 @@ MYSQL_PORT=3306
 MYSQL_DB=air_quality
 ```
 
-Enable `local_infile` (needed for `LOAD DATA LOCAL INFILE`). One-time setup:
-
-```sql
-SET GLOBAL local_infile = ON;
-```
-
-Or edit `/etc/mysql/mysql.conf.d/mysqld.cnf` and add `local_infile = 1` under
-`[mysqld]`, then restart MySQL.
-
 ### Step 4 — Download Source Data
 
 **EEA Air Quality Data:**
@@ -472,74 +619,93 @@ Or edit `/etc/mysql/mysql.conf.d/mysqld.cnf` and add `local_infile = 1` under
 **ERA5 Weather Data:**
 
 1. Register at [cds.climate.copernicus.eu](https://cds.climate.copernicus.eu/)
-2. Accept the ERA5 licence on the download page
-3. Create `~/.cdsapirc` in your home directory with:
+2. Accept the ERA5 licence
+3. Create `~/.cdsapirc` with:
    ```
    url: https://cds.climate.copernicus.eu/api
    key: YOUR-PERSONAL-ACCESS-TOKEN
    ```
 
-### Step 5 — Run the Pipeline
+### Step 5 — Build the Pipeline
 
-**Stage 1 — Export data to CSV:**
+**Stage 1 — Export raw data to CSV:**
 
 ```bash
 python -m src.export_to_csv
 ```
 
-**Stage 2 — Build the SQL database:**
-
-Open the MySQL client:
+**Stage 2 — Load into MySQL:**
 
 ```bash
-mysql --local-infile=1 -u aq_user -p air_quality
+python -m src.load_annual_to_mysql
+python -m src.load_monthly_to_mysql
 ```
 
-Then run the SQL scripts in order:
+**Stage 3 — Build the SQL views (in order):**
 
 ```sql
 source sql/01_create_schema.sql;
-source sql/02_load_data.sql;
-source sql/03_analysis_layer.sql;
-source sql/04_create_schema_monthly.sql;
-source sql/05_load_monthly.sql;
-source sql/06_analysis_layer_monthly.sql;
+source sql/02_analysis_layer.sql;
+source sql/03_create_schema_monthly.sql;
+source sql/04_analysis_layer_monthly.sql;
+source sql/08_create_weather_table.sql;
 ```
 
-**Stage 3 — Fetch and load weather:**
+**Stage 4 — Fetch and interpolate ERA5 (extended area):**
 
 ```bash
-python -m src.fetch_era5        # download ERA5 (5–20 min)
-python -m src.era5_inspect      # verify structure
-python -m src.era5_to_stations  # interpolate to stations
+python -m experiments.countries.fetch_era5_ext
+python -m experiments.countries.fetch_era5_ext_blh
+python -m src.fetch_era5_blh
+python -m experiments.countries.interpolate_weather_ext
 ```
 
-Then in MySQL:
+**Stage 5 — Load weather tables:**
+
+```bash
+python -m experiments.countries.load_weather_ext
+python -m experiments.countries.load_blh_ext
+```
+
+**Stage 6 — Build the combined view:**
 
 ```sql
-source sql/10_create_weather_table.sql;
-source sql/11_load_weather.sql;
-source sql/12_combined_view.sql;
+source experiments.countries/01_extended_annual_view.sql;
+source experiments.countries/02_extended_monthly_view.sql;
+source experiments.countries/03_combined_view_ext.sql;
 ```
 
-**Stage 4 — Run the notebooks:**
+**Stage 7 — Run the notebooks:**
 
-Open each notebook in VS Code or Jupyter and run all cells:
+Open and run in sequence:
 
 1. `notebooks/01_data_loading_and_check.ipynb`
 2. `notebooks/02_eda_air_quality.ipynb`
 3. `notebooks/03_modeling_pm25.ipynb` — this saves the trained model
+4. `notebooks/04_modeling_experiments.ipynb`
 
-### Step 6 — Reproducibility Notes
+**Stage 8 — Run the dashboard:**
 
-- **Random seeds are set** (`random_state=42`) in all modeling steps, so
-  notebook outputs reproduce exactly.
-- **All data is public and free.** No API keys or paid services are required
-  beyond the free Copernicus registration.
-- **The temporal split (2015–2021 train / 2022–2023 test)** ensures that
-  model evaluation reflects real forecasting conditions, not overfitting.
-- **The `data/` folder is not tracked in git.** All files are regenerable
-  from source via the scripts above.
+```bash
+streamlit run app.py
+```
+
+Opens at `http://localhost:8501`.
+
+### Note on `LOAD DATA LOCAL INFILE`
+
+The older SQL load scripts (`sql/02`, `sql/05`, `sql/11` — since removed)
+used `LOAD DATA LOCAL INFILE` with hard-coded paths. These have been replaced
+by portable Python loaders (`src/load_*.py`) that resolve paths relative to
+the script location.
+
+### Reproducibility Notes
+
+- **Random seeds are set** (`random_state=42`) in all modeling steps.
+- **All data is public and free.** No API keys or paid services required.
+- **The temporal split (2015–2021 train / 2022–2023 test)** ensures
+  model evaluation reflects real forecasting conditions.
+- **The `data/` folder is not tracked in git.** All files are regenerable.
 
 ---
 
@@ -549,8 +715,8 @@ Open each notebook in VS Code or Jupyter and run all cells:
 
 | Technology | Purpose |
 |------------|---------|
-| **MySQL 8.4** | Relational database — stores raw tables, analysis views, and combined data |
-| **MySQL Workbench** | GUI for database exploration and query testing |
+| **MySQL 8.4** | Relational database — raw tables, analysis views, combined views |
+| **MySQL Workbench** | GUI for database exploration |
 | **DuckDB** | Ad-hoc Parquet inspection during development |
 | **Parquet** | Columnar storage format for source EEA data |
 | **NetCDF** | Gridded format for ERA5 weather data |
@@ -562,7 +728,7 @@ Open each notebook in VS Code or Jupyter and run all cells:
 |---------|---------|
 | **pandas** | Tabular data manipulation |
 | **numpy** | Numerical operations |
-| **scipy** | Statistical tests (Mann-Whitney, Kruskal-Wallis, Shapiro-Wilk) |
+| **scipy** | Statistical tests (Kruskal-Wallis, Shapiro-Wilk, Spearman) |
 | **sqlalchemy** | Database connection layer |
 | **pymysql** | MySQL driver |
 | **python-dotenv** | Load credentials from `.env` |
@@ -572,10 +738,13 @@ Open each notebook in VS Code or Jupyter and run all cells:
 | **requests** | HTTP requests (Open-Meteo iteration) |
 | **scikit-learn** | ML pipelines, preprocessing, model evaluation |
 | **xgboost** | Gradient boosting model |
+| **shap** | Model explainability |
 | **joblib** | Model persistence |
-| **matplotlib** | Static plots |
+| **matplotlib** | Static plots (notebooks) |
 | **seaborn** | Statistical visualizations |
-| **jupyter** | Interactive notebook environment |
+| **plotly** | Interactive charts (dashboard) |
+| **streamlit** | Interactive web dashboard |
+| **jupyter** | Notebook environment |
 
 ### SQL Techniques Used
 
@@ -586,38 +755,42 @@ Open each notebook in VS Code or Jupyter and run all cells:
 - **Conditional logic** — `CASE WHEN` for region labeling
 - **Views** — layered data transformations
 - **`NULLIF`** — safe division in ratio computations
-- **`LOAD DATA LOCAL INFILE`** — bulk CSV loading
 
 ### Machine Learning Techniques
 
 - **Temporal train/test split** — prevents data leakage across time
 - **ColumnTransformer pipeline** — mixed numeric/categorical preprocessing
 - **StandardScaler** — feature standardization
-- **OneHotEncoder** — categorical variable encoding (with `drop="first"`)
-- **Cyclical encoding** — `sin`/`cos` transformation for month
+- **OneHotEncoder** — categorical encoding (with `drop="first"`)
+- **Cyclical encoding** — sin/cos transformation for month
 - **Target leakage prevention** — excluding co-measured pollutants
 - **Model comparison** — Linear Regression, Random Forest, XGBoost
 - **Hyperparameter tuning** — `RandomizedSearchCV` with 5-fold CV
-- **Evaluation metrics** — RMSE, MAE, R²
-- **Feature importance** — gain-based interpretation
+- **Evaluation metrics** — RMSE, MAE, R², extreme-value bias
+- **Feature importance** — gain-based and SHAP
+- **Log-transform** — for the Linear Regression baseline
 
 ### Communication
 
 | Tool | Purpose |
 |------|---------|
-| **Tableau Public** | Interactive dashboard (link above) |
+| **Streamlit** | Interactive dashboard |
 | **Jupyter Notebooks** | Analytical narrative and reproducible code |
+| **draw.io** | Data pipeline diagram |
 | **Markdown** | Project documentation |
 | **Git & GitHub** | Version control and portfolio hosting |
 
 ---
+
 ## Author
+
+**Ana Preto**
+Data Analytics Student — Ironhack Bootcamp, 2026
+
 | | |
 |---|---|
-| **Author** | Ana Preto |
-| **Cohort** | Ironhack Data Analytics Bootcamp, 2026 |
 | **GitHub** | [@AnaP2020](https://github.com/AnaP2020) |
-| **Repository** | [Final_Project_-air_quality](https://github.com/AnaP2020/Final_Project_-air_quality) |
+| **Project Repository** | [Final_Project_-air_quality](https://github.com/AnaP2020/Final_Project_-air_quality) |
 
 ---
 
@@ -625,12 +798,10 @@ Open each notebook in VS Code or Jupyter and run all cells:
 
 - **European Environment Agency** — for providing open, quality-controlled
   air quality data via Zenodo.
-- **ECMWF / Copernicus Climate Data Store** — for ERA5 reanalysis data,
-  freely available under the Copernicus licence.
+- **ECMWF / Copernicus Climate Data Store** — for ERA5 reanalysis data.
 - **Open-Meteo** — for the free weather API used during the project's
   exploratory phase (later superseded by ERA5).
-- **Ironhack instructors and cohort** — for the structure, feedback, and
-  support throughout the bootcamp.
+- **Ironhack instructors and cohort** — for structure, feedback, and support.
 
 ---
 
