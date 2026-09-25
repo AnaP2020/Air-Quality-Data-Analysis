@@ -270,7 +270,6 @@ pollution across Europe, with actionable insights and a working prediction tool.
 ```text
 Final Project/
 ├── README.md                       This file
-├── Architecture.md                 Original project plan (kept for reference)
 ├── requirements.txt                Python dependencies
 ├── app.py                          Streamlit dashboard
 ├── .env                            MySQL credentials (not tracked)
