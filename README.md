@@ -1,7 +1,7 @@
 # Air Quality Across Europe: An End-to-End Analysis of PM2.5
 
 An end-to-end data analytics and data science project analyzing **PM2.5 air
-pollution** across **14 European countries, grouped into 7 regions**, from
+pollution** across **22 European countries, grouped into 8 regions**, from
 2015 to 2023.
 
 This project combines **descriptive analytics** (SQL, statistical tests,
@@ -18,7 +18,7 @@ answer three policy-relevant questions about European air quality.
 - [Project Architecture](#project-architecture)
 - [Repository Structure](#repository-structure)
 - [Model Performance](#model-performance)
-- [Methodology: Four Experiments](#methodology-four-experiments)
+- [Methodology: Modeling Experiments](#methodology-modeling-experiments)
 - [Data Limitations](#data-limitations)
 - [How to Reproduce](#how-to-reproduce)
 - [Technologies Used](#technologies-used)
@@ -63,7 +63,7 @@ policies.
 |-------------|---------|
 | Regional inequality analysis | Priority ranking for intervention funding |
 | Seasonal regime classification | Region-specific intervention timing |
-| Predictive model (R² = 0.645) | Scenario testing for policy decisions |
+| Predictive model (R² = 0.710) | Scenario testing for policy decisions |
 | Interactive dashboard | Stakeholder access to findings |
 | Data limitations report | Honest scoping of what the model can and cannot do |
 
@@ -87,65 +87,87 @@ appropriately.
 
 ## Key Findings
 
-### 1. European PM2.5 varies 3.3× across regions
+### 1. European PM2.5 varies 4.1× across regions
 
 The gap between cleanest and dirtiest regions is **continental in scale**.
 
 | Rank | Region | Mean PM2.5 | Countries |
 |------|--------|-----------|-----------|
-| 1 | Southeastern Europe | **21.50 µg/m³** | TR |
-| 2 | Eastern Europe | 19.49 | PL, RO |
-| 3 | Southern Europe | 14.36 | IT |
-| 4 | Western Europe | 13.20 | GB, BE, NL |
-| 5 | Central Europe | 10.69 | FR, DE |
-| 6 | Iberia | 9.17 | PT, ES |
-| 7 | **Nordics** | **6.49 µg/m³** | SE, FI, NO |
+| 1 | **Western Balkans** | **26.59 µg/m³** | BA, MK, RS, XK |
+| 2 | Southeastern Europe | 21.50 | TR |
+| 3 | Eastern Europe | 19.49 | PL, RO |
+| 4 | Southern Europe | 14.68 | IT, GR |
+| 5 | Central Europe | 11.69 | FR, DE, CZ, SK, AT |
+| 6 | Western Europe | 11.30 | GB, BE, NL |
+| 7 | Iberia | 9.17 | PT, ES |
+| 8 | **Nordics** | **6.49 µg/m³** | SE, FI, NO |
 
-Kruskal-Wallis H = 19,037, p < 0.001. The regions differ significantly.
+Kruskal-Wallis H = 20,505, p < 0.001. The regions differ significantly.
 
-### 2. Four distinct seasonal regimes exist
+### 2. Five distinct seasonal regimes exist
 
 Different regions need different intervention calendars:
 
-- **Extreme winter peaks:** Eastern Europe (Jan: 30.9) and Southeastern
-  Europe (Nov: 31.0) — coal-driven, health-critical
+- **Extreme winter peaks:** Western Balkans (Jan 52), Southeastern Europe
+  (Nov 31), Eastern Europe (Jan 31) — coal-driven, health-critical
 - **Moderate winter peaks:** Central and Southern Europe — heating + traffic
 - **Flatter Mediterranean:** Iberia peaks mildly in summer — Saharan dust
 - **Temperate maritime:** Western Europe peaks in **April**, not winter —
   heating-independent baseline
+- **Low and stable:** Nordics — 5–8 µg/m³ year-round
 
 ### 3. The regional baseline dominates station type
 
-Traffic is highest in 5 of 7 regions, but the **regional gap overwhelms
-the source-type gap**. Turkey's *background* stations (20.05 µg/m³) exceed
-every other region's *traffic* stations. Where you are matters more than
-what kind of station you are.
+Traffic is highest in 5 of 8 regions, but the **regional gap overwhelms
+the source-type gap**. The Western Balkans' *background* stations (23.24
+µg/m³) exceed every other region's *traffic* stations except Turkey's.
+Where you are matters more than what kind of station you are.
 
 ### 4. The pollution gradient is east-west, not north-south
 
-Spearman correlations: `longitude` (+0.36) is a stronger predictor than
-`latitude` (+0.05). The main pollution axis runs west → east, not south → north.
+Spearman correlations: `longitude` (+0.38) is a stronger predictor than
+`latitude` (+0.04). The main pollution axis runs west → east, not south → north.
 
 ### 5. Weather and physical conditions drive the model
 
-Adding ERA5 weather features, **boundary layer height** (BLH), and 6 extra
-countries **tripled** the model's explanatory power (R² 0.21 → **0.645**).
+Adding ERA5 weather features, **boundary layer height** (BLH), and 14 extra
+countries **tripled** the model's explanatory power (R² 0.21 → **0.710**).
 
 **Boundary layer height** — the atmospheric mixing layer — was the single
 most effective feature addition, improving every model class. When the BLH
 collapses (winter high-pressure systems), pollution concentrates near the
 surface.
 
-### 6. The dust fingerprint is confined to Iberia
+### 6. Three regions cross the dust threshold — for three different reasons
 
-The PM10/PM2.5 ratio — a fingerprint of pollution source — is highest in
-Iberia year-round and peaks in summer. This confirms **Saharan dust
-transport** as a distinct pollution source in the Iberian Peninsula.
+The PM10/PM2.5 ratio — a fingerprint of particle size — reveals distinct
+sources:
 
-### 7. Model limitations and honest scope
+- **Nordics:** April spike to 3.5 — **spring road dust** from studded
+  tires and winter sand.
+- **Iberia:** summer rise to ~2.3 — **Saharan dust transport**.
+- **Southeastern Europe (TR):** 2.0–3.0 through most of the year — local
+  soil resuspension on top of coal combustion.
+- **Western Balkans:** below 2.0 despite being Europe's most polluted
+  region — the signature of **fine-particle coal combustion**.
 
-The tuned XGBoost achieves **R² = 0.645** on held-out future data
-(2022–2023), with **extreme-value bias reduced to −5.94 µg/m³** (down from
+### 7. Cities reveal the scale where policy happens
+
+Across 35 major European cities, **no city meets the WHO annual guideline
+of 5 µg/m³**. Sarajevo (29.6 µg/m³) is 5.4× Stockholm (5.5).
+
+### 8. Each region has a distinct chemical fingerprint
+
+- **Western Balkans:** coal signature (SO₂ = 3.49× the EU average)
+- **Southeastern Europe (TR):** coal + traffic + dust
+- **Iberia:** dust-influenced with elevated ozone
+- **Western Europe:** traffic-dominant (NO₂ elevated, SO₂ low)
+- **Nordics:** clean across all pollutants (SO₂ = 0.16×)
+
+### 9. Model limitations and honest scope
+
+The tuned XGBoost achieves **R² = 0.710** on held-out future data
+(2022–2023), with **extreme-value bias reduced to −5.34 µg/m³** (down from
 −10.95 in the initial 2-region model). The model still underestimates the
 worst pollution events — a data scarcity problem, not a modeling failure.
 
@@ -167,7 +189,7 @@ from official European monitoring stations.
 | Version | v3 |
 | Coverage | 2015–2023, pan-European |
 | Format | Parquet (annual, monthly, and hourly aggregates) |
-| Volume used | 5,906 station-years (annual) and 70,073 station-months (monthly) |
+| Volume used | 6,944 station-years (annual) and 82,754 station-months (monthly) |
 
 **Why this source:** Consistent, quality-controlled measurements with
 documented **coverage metadata** (`cov_pm25`), allowing exclusion of
@@ -175,11 +197,11 @@ stations with incomplete records. The dataset is a benchmark used in
 published air-quality research.
 
 **Filtering applied:**
-- Restricted to **14 focus countries**: PT, ES, FR, DE, IT, PL, SE, FI, NO, GB, RO, TR, BE, NL
+- Restricted to **22 focus countries**: PT, ES, FR, DE, IT, PL, SE, FI, NO, GB, RO, TR, BE, NL, CZ, SK, AT, GR, BA, MK, RS, XK
 - Restricted to **mainland Europe** (latitude 35–72°N, longitude −10 to 46°E)
 - Required **≥ 75% data coverage** for PM2.5 (standard for a valid annual mean)
 
-**Final analysis set:** 1,235 stations × up to 108 months = **70,073 station-months**
+**Final analysis set:** 1,456 stations × up to 108 months = **82,754 station-months**
 
 ### 2. ERA5 Reanalysis Weather Data
 
@@ -234,11 +256,14 @@ The pipeline flows through five stages:
 
 **3. Transformation & Joining (SQL)**
 - Build annual and monthly analysis views
-- Assign 7 regions across 14 countries
+- Assign 8 regions across 22 countries
 - Join ERA5 weather and boundary layer height to PM2.5 measurements
 
 **4. Analysis & Modeling (Python)**
 - Exploratory data analysis with statistical tests (Kruskal-Wallis, Spearman)
+- City-level analysis (35 cities)
+- Multi-pollutant analysis (SO₂, NO₂, O₃)
+- Weather and boundary-layer physics
 - Feature engineering (cyclical encoding, one-hot, scaling)
 - Temporal train/test split (2015–2021 / 2022–2023)
 - Train 4 models, tune the best, evaluate
@@ -256,7 +281,7 @@ Both Case Study tracks share the same data layer but diverge in output:
 |---|---|---|
 | **Focus** | Descriptive analysis | Predictive modeling |
 | **Methods** | SQL, statistical tests | ML, feature engineering |
-| **Outputs** | KPIs, dashboard | Trained model (R² = 0.645) |
+| **Outputs** | KPIs, dashboard | Trained model (R² = 0.710) |
 | **Rubric** | Case Study 2 | Case Study 1 |
 | **Artifacts** | Streamlit dashboard, findings | Jupyter notebooks, `xgb_pm25_with_weather.joblib` |
 
@@ -283,7 +308,7 @@ Final Project/
 │   │   ├── era5_meteo.nc           ERA5 meteo (temp, wind, pressure)
 │   │   ├── era5_precip.nc          ERA5 precipitation
 │   │   ├── era5_blh.nc             ERA5 boundary layer height
-│   │   └── era5_ext_*.nc           Extended ERA5 (all 14 countries)
+│   │   └── era5_ext_*.nc           Extended ERA5 (all 22 countries)
 │   └── processed/                  Intermediate CSVs
 │       ├── annual_raw.csv
 │       ├── monthly_raw.csv
@@ -313,7 +338,7 @@ Final Project/
 │
 ├── notebooks/                      Analysis notebooks
 │   ├── 01_data_loading_and_check.ipynb   Data inspection
-│   ├── 02_eda_air_quality.ipynb          EDA for 7 regions
+│   ├── 02_eda_air_quality.ipynb          EDA for 8 regions (incl. cities, multi-pollutant, weather)
 │   ├── 03_modeling_pm25.ipynb            Final production model
 │   └── 04_modeling_experiments.ipynb     Experiment narrative
 │
@@ -352,8 +377,8 @@ seasonal timing, geographic position, ERA5 weather, and boundary layer height.
 
 ### Validation Strategy
 
-**Temporal train/test split** — train on 2015–2021 (49,700 rows), test on
-2022–2023 (20,373 rows).
+**Temporal train/test split** — train on 2015–2021 (58,410 rows), test on
+2022–2023 (24,344 rows).
 
 This is more honest than a random split because it mirrors the real use case:
 predicting *future* pollution from *past* patterns. It also avoids the
@@ -363,10 +388,10 @@ optimistic bias that random splits introduce when data has temporal structure.
 
 | Model | Test RMSE | Test MAE | Test R² | Notes |
 |-------|-----------|----------|---------|-------|
-| Linear Regression (log) | 4.142 | 2.545 | 0.506 | Log-transformed target |
-| Random Forest | 3.935 | 2.479 | 0.554 | Severe overfitting (train R² 0.975) |
-| XGBoost (default) | 3.661 | 2.243 | 0.614 | Built-in shrinkage helps |
-| **XGBoost (tuned)** | **3.514** | **2.218** | **0.645** | **Best model** |
+| Linear Regression (log) | 4.692 | 2.824 | 0.531 | Log-transformed target |
+| Random Forest | 4.090 | 2.581 | 0.644 | Severe overfitting (train R² 0.977) |
+| XGBoost (default) | 3.790 | 2.397 | 0.694 | Built-in shrinkage helps |
+| **XGBoost (tuned)** | **3.691** | **2.331** | **0.710** | **Best model** |
 
 ### Model Progression Across the Project
 
@@ -377,44 +402,45 @@ optimistic bias that random splits introduce when data has temporal structure.
 | 5 regions (8 countries), with weather | 0.596 |
 | 5 regions, with weather + BLH | 0.632 |
 | 7 regions (12 countries), with weather + BLH | 0.628 |
-| **7 regions (14 countries), with weather + BLH** | **0.645** |
+| 7 regions (14 countries), with weather + BLH | 0.645 |
+| **8 regions (22 countries), with weather + BLH** | **0.710** |
 
 **The three biggest contributors:**
 1. **ERA5 weather features:** +0.27 R²
 2. **Boundary layer height:** +0.04 R²
-3. **Extended country coverage (BE + NL):** +0.017 R²
+3. **Extended country coverage:** +0.08 R² (cumulative; the largest single jump came from adding the Western Balkans)
 
 ### Top Predictors (Feature Importance)
 
 | Rank | Feature | Importance |
 |------|---------|-----------|
-| 1 | `region_Nordics` | 0.284 |
-| 2 | `region_Eastern Europe` | 0.171 |
-| 3 | `region_Southeastern Europe` | 0.102 |
-| 4 | `region_Iberia` | 0.079 |
-| 5 | `region_Southern Europe` | 0.052 |
-| 6 | `temp_mean` | 0.045 |
-| 7 | `longitude` | 0.041 |
-| 8 | `latitude` | 0.029 |
-| 9 | `month_cos` | 0.027 |
-| 10 | `blh_mean` | 0.018 |
+| 1 | `region_Nordics` | 0.148 |
+| 2 | `region_Western Balkans` | 0.123 |
+| 3 | `region_Iberia` | 0.106 |
+| 4 | `longitude` | 0.058 |
+| 5 | `region_Eastern Europe` | 0.057 |
+| 6 | `blh_mean` | 0.048 |
+| 7 | `temp_mean` | 0.043 |
+| 8 | `region_Southern Europe` | 0.041 |
+| 9 | `latitude` | 0.039 |
+| 10 | `region_Southeastern Europe` | 0.039 |
 
-**Regional signals dominate** — the top 3 regions account for ~56% of
-importance. Weather features contribute meaningfully, and `blh_mean`
-entered the top 10 on the final model.
+**Regional signals dominate** — three regional anchors (Nordics, Western
+Balkans, Iberia) together account for ~38% of importance. Weather features
+contribute meaningfully, and `blh_mean` entered the top 10 on the final model.
 
 ### Extreme-Value Performance
 
 | Metric | Value |
 |--------|-------|
-| Number of extreme samples (PM2.5 ≥ 30) | 208 |
-| RMSE on extreme samples | 16.45 µg/m³ |
-| Bias on extreme samples | **−5.94 µg/m³** (underestimates) |
+| Number of extreme samples (PM2.5 ≥ 30) | 438 |
+| RMSE on extreme samples | 13.97 µg/m³ |
+| Bias on extreme samples | **−5.34 µg/m³** (underestimates) |
 
-**The model systematically underestimates extreme events by ~6 µg/m³** —
-down from ~11 in the initial 2-region model. Adding countries more than
-doubled the number of extreme samples (95 → 208), substantially improving
-extreme prediction.
+**The model systematically underestimates extreme events by ~5.3 µg/m³** —
+down from ~11 in the initial 2-region model. Adding the Western Balkans
+more than doubled the number of extreme samples (208 → 438), substantially
+improving extreme prediction.
 
 ### What Would Improve It Further
 
@@ -428,17 +454,34 @@ This is documented as future work.
 
 ### Model Artifact
 
-The tuned pipeline (preprocessing + XGBoost) is saved to: models/xgb_pm25_with_weather.joblib
+The tuned pipeline (preprocessing + XGBoost) is saved to:
+`models/xgb_pm25_with_weather.joblib`
 
 It can be loaded with `joblib.load()` and used to predict PM2.5 for any new
 observation with the same feature schema.
 
 ---
 
-## Methodology: Four Experiments
+## Methodology: Modeling Experiments
 
 Beyond the baseline model, we tested four hypotheses about improving PM2.5
 prediction. Each is documented in full in `experiments/README.md`.
+
+### The country expansion (three stages)
+
+The original 5-region model was extended in three stages:
+
+| Stage | Countries added | Regions | Test R² | Extreme bias |
+|-------|-----------------|---------|---------|--------------|
+| Baseline | 8 | 5 | 0.596 | −10.95 |
+| + BLH | 8 | 5 | 0.632 | −9.67 |
+| + Extended set A | + NO, GB, RO, TR | 7 | 0.628 | −5.77 |
+| + BE, NL | 12 → 14 | 7 | 0.645 | −5.94 |
+| + CZ, SK, AT, GR, BA, MK, RS, XK | 14 → 22 | 8 | **0.710** | **−5.34** |
+
+Each stage improved a specific weakness — first extreme-value bias, then
+overall accuracy. The final expansion (adding the Western Balkans) delivered
+the largest single jump in R².
 
 ### Experiment 1 — Boundary Layer Height ✅ Adopted
 
@@ -452,13 +495,14 @@ Extreme-value bias dropped from −10.95 → −9.67 µg/m³.
 
 ### Experiment 2 — Extended Countries ✅ Adopted
 
-**Hypothesis:** Adding more European countries (NO, GB, RO, TR) will
-increase extreme-value training samples and reduce bias.
+**Hypothesis:** Adding more European countries will increase extreme-value
+training samples and reduce bias.
 
-**Result:** Extreme-value bias nearly halved (−9.67 → −5.77 µg/m³). Overall
-R² barely changed (−0.004, within noise). Extreme samples doubled (95 → 208).
+**Result:** Extreme-value bias nearly halved across all stages. Extreme
+samples grew from 95 → 438. Overall R² reached 0.710.
 
-**Verdict:** Adopted. The extreme-value improvement was the goal.
+**Verdict:** Adopted. The extreme-value improvement was the primary goal;
+the R² gain was a bonus.
 
 ### Experiment 3 — Per-Region Models ⚠️ Insight Only
 
@@ -466,7 +510,7 @@ R² barely changed (−0.004, within noise). Extreme samples doubled (95 → 208
 matter most where.
 
 **Result:** Weighted-average per-region R² = 0.556 (worse than the global
-0.628). The global model captures regional differences more efficiently.
+0.710). The global model captures regional differences more efficiently.
 
 **But the analysis revealed** that different regions have different top
 drivers:
@@ -491,8 +535,8 @@ not discrete regions.
 
 1. **Physics matters.** Boundary layer height — a first-order physical
    driver — was the most effective single feature addition.
-2. **More data helps extremes.** Adding countries doubled extreme samples
-   and halved extreme bias.
+2. **More data helps extremes.** Adding countries more than quadrupled
+   extreme samples and halved extreme bias.
 3. **The global model beats specialization.** Per-region models were worse
    on average — the region feature already captures what matters.
 4. **Explainability adds value.** SHAP confirmed the physics and revealed
@@ -524,8 +568,8 @@ post-Brexit changes to EEA reporting. Belgium and the Netherlands provide
 ### Other Limitations
 
 **1. Extreme-value prediction.**
-The model underestimates extreme PM2.5 events (bias −5.94 µg/m³). This is a
-data scarcity problem, not a modeling failure — only 208 of 20,373 test
+The model underestimates extreme PM2.5 events (bias −5.34 µg/m³). This is a
+data scarcity problem, not a modeling failure — only 438 of 24,344 test
 samples fall in the extreme range. Further improvement requires granular
 data (hourly meteorology, emission inventories, satellite observations).
 
@@ -536,12 +580,12 @@ temperature inversions, dust events, or wildfire smoke) are averaged out.
 **3. Station-type composition varies by region.**
 Iberia has 27% industrial stations; Eastern Europe has 86% background
 stations. This compositional difference affects regional averages. We
-documented it via chi-square testing (Cramér's V = 0.30).
+documented it via chi-square testing (Cramér's V = 0.28).
 
 **4. Sample size varies across regions.**
-Western Europe has 152 stations, Eastern Europe has 107, but Southeastern
-Europe has 117 and Southern Europe has 70. Smaller regions have noisier
-regional averages.
+The Western Balkans has 52 stations, Southern Europe has 81, and Iberia has
+202. Smaller regions have noisier regional averages — Bosnia in particular
+is represented by only 16 stations.
 
 **5. Feature importance is not causation.**
 The model identifies statistical associations. "Temperature matters" does
@@ -693,10 +737,9 @@ Opens at `http://localhost:8501`.
 
 ### Note on `LOAD DATA LOCAL INFILE`
 
-The older SQL load scripts (`sql/02`, `sql/05`, `sql/11` — since removed)
-used `LOAD DATA LOCAL INFILE` with hard-coded paths. These have been replaced
-by portable Python loaders (`src/load_*.py`) that resolve paths relative to
-the script location.
+The older SQL load scripts used `LOAD DATA LOCAL INFILE` with hard-coded
+paths. These have been replaced by portable Python loaders
+(`src/load_*.py`) that resolve paths relative to the script location.
 
 ### Reproducibility Notes
 
@@ -734,7 +777,6 @@ the script location.
 | **xarray** | Read and interpolate NetCDF (ERA5) |
 | **netCDF4** | Underlying NetCDF backend |
 | **cdsapi** | Copernicus CDS API client |
-| **requests** | HTTP requests (Open-Meteo iteration) |
 | **scikit-learn** | ML pipelines, preprocessing, model evaluation |
 | **xgboost** | Gradient boosting model |
 | **shap** | Model explainability |
@@ -773,7 +815,7 @@ the script location.
 
 | Tool | Purpose |
 |------|---------|
-| **Streamlit** | Interactive dashboard |
+| **Streamlit** | Interactive dashboard + presentation mode |
 | **Jupyter Notebooks** | Analytical narrative and reproducible code |
 | **draw.io** | Data pipeline diagram |
 | **Markdown** | Project documentation |
