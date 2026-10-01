@@ -288,6 +288,34 @@ Both Case Study tracks share the same data layer but diverge in output:
 Both tracks converge on the same deliverable: **a coherent story about PM2.5
 pollution across Europe, with actionable insights and a working prediction tool.**
 
+### Database Design
+
+The schema follows an **analytical (OLAP) pattern** rather than a normalized
+transactional (OLTP) pattern. This is a deliberate design choice.
+
+**Primary keys** are defined on every table — composite keys that match the
+natural grain of the data (`station_id, year, month` for monthly tables,
+`station_id, year` for annual tables). This ensures no duplicate rows can be
+silently inserted and keeps joins predictable.
+
+**Relationships between tables** are expressed through **view-level joins**
+rather than `FOREIGN KEY` constraints. For example,
+`pm25_with_weather_ext` joins `pm25_monthly_ext` to the ERA5 tables using
+`INNER JOIN` on `(station_id, year, month)`.
+
+This pattern is standard in analytical databases for two reasons:
+
+1. **Load performance.** Bulk inserts of 80k+ rows are significantly faster
+   without FK checks at insert time.
+2. **Load ordering.** FK constraints require parent rows to exist before
+   child rows. Analytical pipelines typically load tables in parallel, then
+   resolve relationships at query time.
+
+The logical structure — primary keys and join relationships — is documented
+in the schema diagram below.
+
+![Database schema](reports/schema_diagram.png)
+
 ---
 
 ## Repository Structure
@@ -326,7 +354,8 @@ Final Project/
 │   ├── 07_dust_signature.sql       PM10/PM2.5 ratio analysis
 │   ├── 08_create_weather_table.sql Weather table
 │   ├── 09_combined_view.sql        Combined PM2.5 + weather view
-│   └── 10_combined_view_blh.sql    Combined view + BLH
+│   ├── 10_combined_view_blh.sql    Combined view + BLH
+│   └── 11_window_functions.sql     Station ranking, YoY change, rolling averages
 │
 ├── src/                            Production pipeline scripts
 │   ├── db.py                       MySQL connection
@@ -347,7 +376,9 @@ Final Project/
 │   ├── baseline/                   Baseline model snapshot (R² = 0.596)
 │   ├── blh/                        BLH experiment (R² = 0.632)
 │   ├── countries/                  Extended-country pipeline (SQL, interpolation)
+│   ├── no_region/                  Region-ablation test (predictive check)
 │   ├── per_region/                 Per-region models (insight only)
+│   ├── quantile/                   Quantile regression for extreme events
 │   └── shap/                       SHAP analysis + plots
 │
 ├── models/                         Model artifacts (not tracked)
@@ -355,7 +386,9 @@ Final Project/
 │   └── xgb_pm25_with_weather.joblib
 │
 └── reports/                        Diagrams and images
-    └── data_pipeline.png
+    ├── data_pipeline.png
+    ├── europe_map.png              Title-slide map
+    └── schema_diagram.png          Database schema (OLAP design)
 ```
 
 **Reading order for reviewers:**
@@ -531,6 +564,69 @@ not discrete regions.
 
 **Verdict:** Insight only. SHAP doesn't change the model — it explains it.
 
+### Experiment 5 — Region Ablation ✅ Diagnostic
+
+**Hypothesis:** During review, a concern was raised that the model might be
+relying on `region` as a lookup mechanism — memorizing regional averages
+rather than learning generalizable patterns. If true, the model would not
+be genuinely predictive.
+
+**Method:** Train two variants with `region` removed. Variant A keeps
+latitude and longitude. Variant B drops both, isolating the effect of
+geography entirely. Same temporal split, same hyperparameters as production.
+
+**Result:**
+
+| Variant | Features | Test R² | Δ vs production |
+|---------|----------|---------|-----------------|
+| Production | 14 (includes region) | 0.7098 | — |
+| A: no region | 13 (lat/lon kept) | 0.7072 | −0.003 |
+| B: no region, no lat/lon | 11 (weather + season only) | 0.3848 | −0.325 |
+
+**Verdict:** The concern is refuted. Removing `region` while keeping
+coordinates changes performance by 0.003 — noise. The model was not
+memorizing regional averages; `region` is interchangeable with coordinates.
+Variant B confirms that geography is doing roughly half the predictive
+work — expected, since location proxies for underlying emissions.
+
+This experiment demonstrates the model is **predictive for a known
+location**, given coordinates and weather. It is not a "weather alone"
+model — nor should it be.
+
+### Experiment 6 — Extreme-Value Remedies ❌ Tested, Not Adopted
+
+**Hypothesis:** The extreme-value bias (−5.34 µg/m³) might be reducible by
+changing the training objective rather than the feature set.
+
+**Two remedies tested:**
+
+1. **Quantile regression.** Train XGBoost with
+   `objective="reg:quantileerror"` at q=0.50 and q=0.95. The q=0.95 model
+   targets the upper tail directly.
+
+2. **Log-transformed target.** Train on `log1p(pm25)` and invert
+   predictions with `expm1`. Compresses extremes in training, forces
+   proportional errors.
+
+**Result:**
+
+- **Quantile q=0.95:** Overall test R² collapsed to −1.09 (worse than
+  predicting the mean for every row). Extreme-value MAE improved by only
+  0.07 µg/m³ — noise. Calibration was correct (98% of actuals fell below
+  the q=0.95 prediction), so the model *behaved* as a quantile model —
+  the tail simply wasn't predictable from these features.
+- **Log target:** Overall R² regressed. Extreme-value metrics unchanged
+  from production.
+
+**Verdict:** Not adopted. The extreme-value bias is **informational, not
+methodological**. The features available at monthly resolution — weather,
+season, location, station type — do not contain the local-scale signal
+needed to predict individual extreme episodes. Fixing this requires finer
+temporal resolution (hourly meteorology), emissions inventories, or
+satellite observations. This is documented as future work in the Data
+Limitations section.
+
+
 ### What We Learned
 
 1. **Physics matters.** Boundary layer height — a first-order physical
@@ -570,8 +666,12 @@ post-Brexit changes to EEA reporting. Belgium and the Netherlands provide
 **1. Extreme-value prediction.**
 The model underestimates extreme PM2.5 events (bias −5.34 µg/m³). This is a
 data scarcity problem, not a modeling failure — only 438 of 24,344 test
-samples fall in the extreme range. Further improvement requires granular
-data (hourly meteorology, emission inventories, satellite observations).
+samples fall in the extreme range. Two remedies were tested and neither
+reduced the bias: quantile regression (q=0.95) degraded overall performance
+without improving the tail, and log-target transformation left extreme-value
+metrics unchanged. This confirms the limitation is informational rather than
+methodological. Further improvement requires granular data (hourly
+meteorology, emission inventories, satellite observations).
 
 **2. Monthly aggregation.**
 The model operates on monthly averages. Daily pollution spikes (from
