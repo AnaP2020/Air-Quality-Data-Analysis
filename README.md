@@ -370,7 +370,8 @@ Final Project/
 │   ├── 01_data_loading_and_check.ipynb   Data inspection
 │   ├── 02_eda_air_quality.ipynb          EDA for 8 regions (incl. cities, multi-pollutant, weather)
 │   ├── 03_modeling_pm25.ipynb            Final production model
-│   └── 04_modeling_experiments.ipynb     Experiment narrative
+│   ├── 04_modeling_experiments.ipynb     Experiment narrative
+│   └── 05_sql_findings.ipynb             Visuals for the SQL window-function queries
 │
 ├── experiments/                    Modeling experiments
 │   ├── README.md                   Full experiment log with verdicts
@@ -398,7 +399,8 @@ Final Project/
 2. `notebooks/02_eda_air_quality.ipynb` — the analytical story
 3. `notebooks/03_modeling_pm25.ipynb` — the final model
 4. `notebooks/04_modeling_experiments.ipynb` — the journey
-5. `sql/` and `src/` — the reproducible pipeline
+5. `notebooks/05_sql_findings.ipynb` — Visuals SQL
+6. `sql/` and `src/` — the reproducible pipeline
 
 ---
 
