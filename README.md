@@ -355,7 +355,8 @@ Final Project/
 │   ├── 08_create_weather_table.sql Weather table
 │   ├── 09_combined_view.sql        Combined PM2.5 + weather view
 │   ├── 10_combined_view_blh.sql    Combined view + BLH
-│   └── 11_window_functions.sql     Station ranking, YoY change, rolling averages
+│   ├── 11_window_functions.sql     Station ranking, YoY change, rolling averages
+│   └── 12_extended_weather_tables.sql  DDL for the 22-country weather tables
 │
 ├── src/                            Production pipeline scripts
 │   ├── db.py                       MySQL connection
