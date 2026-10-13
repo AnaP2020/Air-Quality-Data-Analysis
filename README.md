@@ -4,9 +4,10 @@ An end-to-end data analytics and data science project analyzing **PM2.5 air
 pollution** across **22 European countries, grouped into 8 regions**, from
 2015 to 2023.
 
-This project combines **descriptive analytics** (SQL, statistical tests,
-interactive dashboard) with **predictive modeling** (machine learning) to
-answer three policy-relevant questions about European air quality.
+This project is framed as **analytics-first**: descriptive analysis (SQL,
+statistical tests, geographic and seasonal patterns, chemical fingerprints)
+carries the story, and a predictive model enters as the final analytical
+layer — one tool for understanding drivers, not the frame.
 
 ---
 
@@ -53,9 +54,9 @@ policies.
    Do all regions follow the same seasonal pattern, or do different regions
    need different intervention calendars?
 
-3. **WHAT can we predict and control?**
-   Which factors — weather, geography, source type — drive PM2.5, and can
-   we build a model to support policy scenario testing?
+3. **WHY is it worst there?**
+   Which factors — geography, weather, source type — drive PM2.5, and what
+   can that tell us about where to intervene?
 
 ### Deliverables
 
@@ -63,18 +64,20 @@ policies.
 |-------------|---------|
 | Regional inequality analysis | Priority ranking for intervention funding |
 | Seasonal regime classification | Region-specific intervention timing |
-| Predictive model (R² = 0.710) | Scenario testing for policy decisions |
+| Baseline Trap analysis | Evidence that regional scale outweighs station scale |
+| Chemical fingerprints (radar) | Source attribution, region by region |
+| Predictive model (R² = 0.710) | Understanding drivers and testing scenarios |
 | Interactive dashboard | Stakeholder access to findings |
 | Data limitations report | Honest scoping of what the model can and cannot do |
 
 ### Why It Matters
 
-PM2.5 is one of the most harmful air pollutants, linked to respiratory
-disease, cardiovascular problems, and premature death. The WHO recommends
-annual concentrations **below 5 µg/m³** — but most European urban areas
-exceed this threshold. Understanding which factors drive PM2.5, and how
-those factors differ by region, allows policymakers to target interventions
-appropriately.
+PM2.5 is widely recognized as the air pollutant with the largest health
+burden in Europe — linked to respiratory disease, cardiovascular problems,
+and premature death. The WHO recommends annual concentrations **below 5
+µg/m³**, but every region in this analysis exceeds that threshold.
+Understanding which factors drive PM2.5, and how those factors differ by
+region, allows policymakers to target interventions appropriately.
 
 ### Success Criteria
 
@@ -104,7 +107,24 @@ The gap between cleanest and dirtiest regions is **continental in scale**.
 
 Kruskal-Wallis H = 20,505, p < 0.001. The regions differ significantly.
 
-### 2. Five distinct seasonal regimes exist
+**Every region exceeds the WHO annual guideline of 5 µg/m³.** Even the
+cleanest region, the Nordics, sits above the threshold.
+
+### 2. The regional baseline dominates station type — "The Baseline Trap"
+
+Where you are matters more than what kind of station you are.
+
+| Station type | Region | Mean PM2.5 |
+|---|---|---|
+| **Background** (rural reference) | Western Balkans | **23.2 µg/m³** |
+| **Traffic** (roadside) | Western Europe | **12.2 µg/m³** |
+
+The Western Balkans' *rural baseline* exceeds every Western European
+*traffic* station on the continent. The regional gap overwhelms the
+source-type gap — which argues for regional-scale intervention (coal,
+heating, industry) over station-scale fixes.
+
+### 3. Five distinct seasonal regimes exist
 
 Different regions need different intervention calendars:
 
@@ -115,13 +135,6 @@ Different regions need different intervention calendars:
 - **Temperate maritime:** Western Europe peaks in **April**, not winter —
   heating-independent baseline
 - **Low and stable:** Nordics — 5–8 µg/m³ year-round
-
-### 3. The regional baseline dominates station type
-
-Traffic is highest in 5 of 8 regions, but the **regional gap overwhelms
-the source-type gap**. The Western Balkans' *background* stations (23.24
-µg/m³) exceed every other region's *traffic* stations except Turkey's.
-Where you are matters more than what kind of station you are.
 
 ### 4. The pollution gradient is east-west, not north-south
 
@@ -153,10 +166,20 @@ sources:
 
 ### 7. Cities reveal the scale where policy happens
 
-Across 35 major European cities, **no city meets the WHO annual guideline
-of 5 µg/m³**. Sarajevo (29.6 µg/m³) is 5.4× Stockholm (5.5).
+Across one city per country (the worst-polluted city in each), **no city
+meets the WHO annual guideline of 5 µg/m³**. Sarajevo (29.6 µg/m³) is 5.4×
+Stockholm (5.5).
 
 ### 8. Each region has a distinct chemical fingerprint
+
+Regional pollutant ratios vs the European average:
+
+| Region | PM2.5 | PM10 | SO₂ | NO₂ | O₃ |
+|--------|-------|------|-----|-----|-----|
+| Western Balkans | 2.15 | 1.65 | **3.49** | 0.92 | 0.84 |
+| Southeastern Europe | 1.74 | 2.31 | 2.10 | 1.83 | 0.81 |
+| Iberia | 0.74 | 0.85 | 0.70 | 0.78 | **1.09** |
+| Western Europe | 0.92 | 0.94 | 0.34 | 1.07 | 0.93 |
 
 - **Western Balkans:** coal signature (SO₂ = 3.49× the EU average)
 - **Southeastern Europe (TR):** coal + traffic + dust
@@ -164,7 +187,38 @@ of 5 µg/m³**. Sarajevo (29.6 µg/m³) is 5.4× Stockholm (5.5).
 - **Western Europe:** traffic-dominant (NO₂ elevated, SO₂ low)
 - **Nordics:** clean across all pollutants (SO₂ = 0.16×)
 
-### 9. Model limitations and honest scope
+Same word, different sources. "Pollution" in the Balkans is coal;
+"pollution" in Iberia is dust. The chemistry tells them apart.
+
+### 9. The model is accurate everywhere — but R² is only meaningful where variance exists
+
+Seasonal breakdown of model performance on the 2022–2023 test set:
+
+| Season | R² | RMSE | Bias | Mean actual |
+|--------|-----|------|------|-------------|
+| Winter (Dec–Feb) | 0.726 | 4.98 | +0.47 | 13.92 |
+| Spring (Mar–May) | 0.662 | 3.55 | −0.22 | 11.31 |
+| Summer (Jun–Aug) | 0.500 | **2.23** | +0.44 | 8.43 |
+| Autumn (Sep–Nov) | 0.629 | 3.45 | +1.18 | 9.46 |
+
+**Summer has the LOWEST R² but the LOWEST RMSE.** R² is low because summer
+variance is low, not because the model is bad there. The model is accurate
+everywhere; R² is only meaningful where pollution varies.
+
+Extreme-value performance concentrates in the cold months:
+
+| Season | n | RMSE | Bias |
+|--------|---|------|------|
+| Winter | 282 | 14.65 | **−5.62** |
+| Spring | 89 | 13.53 | **−6.87** |
+| Autumn | 67 | 11.36 | −2.13 |
+| Summer | ~0 | — | — |
+
+January (−7.22) and March (−6.52) dominate the extreme bias — cold snaps
+interacting with heating season, the seasonal structure that monthly
+features can't fully capture.
+
+### 10. Model limitations and honest scope
 
 The tuned XGBoost achieves **R² = 0.710** on held-out future data
 (2022–2023), with **extreme-value bias reduced to −5.34 µg/m³** (down from
@@ -234,9 +288,16 @@ eliminates this problem entirely.
 
 ## Project Architecture
 
-This project combines **Case Study 1 (Data Science)** and **Case Study 2
-(Data Analytics)** into a single end-to-end pipeline. Both tracks share the
-same data layer and tell one coherent story.
+This project is framed as a **single analytics story** with a predictive
+layer at the end. Both case-study tracks (analytics and data science) share
+the same data layer and tell one coherent narrative.
+
+### Narrative arc
+
+question → data → geography → seasonality → mechanism → chemistry → scale
+→ SQL evidence → predictive attempt → policy implication
+
+The model enters as the final analytical layer, not the frame.
 
 ### Data Pipeline
 
@@ -261,32 +322,36 @@ The pipeline flows through five stages:
 
 **4. Analysis & Modeling (Python)**
 - Exploratory data analysis with statistical tests (Kruskal-Wallis, Spearman)
-- City-level analysis (35 cities)
+- City-level analysis (one city per country, worst-polluted in each)
 - Multi-pollutant analysis (SO₂, NO₂, O₃)
 - Weather and boundary-layer physics
+- Seasonal R² breakdown
 - Feature engineering (cyclical encoding, one-hot, scaling)
 - Temporal train/test split (2015–2021 / 2022–2023)
 - Train 4 models, tune the best, evaluate
-- Four supplementary experiments: BLH, extended countries, per-region, SHAP
+- Seven supplementary experiments (BLH, extended countries, per-region,
+  SHAP, region ablation, extreme-value remedies, hourly features)
 
 **5. Communication (Streamlit + Slides)**
 - Interactive dashboard for stakeholder exploration
-- Presentation telling the analytical story
+- Presentation deck telling the analytical story
 
 ### Two Analytical Tracks
 
-Both Case Study tracks share the same data layer but diverge in output:
+Both tracks share the same data layer, but they aren't equal partners. The
+analytics track carries the story; the model is one tool within it.
 
-| | **Track A: Analytics** | **Track B: Data Science** |
+| | **Analytics (primary)** | **Modeling (final layer)** |
 |---|---|---|
-| **Focus** | Descriptive analysis | Predictive modeling |
-| **Methods** | SQL, statistical tests | ML, feature engineering |
-| **Outputs** | KPIs, dashboard | Trained model (R² = 0.710) |
+| **Focus** | Descriptive analysis | Predictive understanding |
+| **Methods** | SQL, statistical tests, geographic/seasonal/chemical patterns | ML, feature engineering |
+| **Outputs** | KPIs, dashboard, findings | Tuned model (R² = 0.710) |
 | **Rubric** | Case Study 2 | Case Study 1 |
 | **Artifacts** | Streamlit dashboard, findings | Jupyter notebooks, `xgb_pm25_with_weather.joblib` |
 
-Both tracks converge on the same deliverable: **a coherent story about PM2.5
-pollution across Europe, with actionable insights and a working prediction tool.**
+Both converge on the same deliverable: **a coherent story about PM2.5
+pollution across Europe, with actionable insights and a working prediction
+tool.**
 
 ### Database Design
 
@@ -324,15 +389,21 @@ in the schema diagram below.
 Final Project/
 ├── README.md                       This file
 ├── requirements.txt                Python dependencies
-├── app.py                          Streamlit dashboard
+├── app.py                          Streamlit dashboard + presentation deck
 ├── .env                            MySQL credentials (not tracked)
 ├── .gitignore                      Ignored files
+│
+├── app_data/                       Small artifacts used by the presentation
+│   ├── radar_ratios.csv            Regional pollutant ratios (slide 8)
+│   └── test_predictions.csv        24,344 test-period predictions (R² = 0.710)
 │
 ├── data/                           Data (not tracked — regenerable)
 │   ├── README.md                   Data source documentation
 │   ├── raw/                        Source files
 │   │   ├── annual.parquet          EEA annual aggregates
 │   │   ├── monthly.parquet         EEA monthly aggregates
+│   │   ├── airquality...hourly...zip   EEA hourly parquet (4.5 GB expanded)
+│   │   ├── hourly/                 Expanded hourly parquet, 39 country folders
 │   │   ├── era5_meteo.nc           ERA5 meteo (temp, wind, pressure)
 │   │   ├── era5_precip.nc          ERA5 precipitation
 │   │   ├── era5_blh.nc             ERA5 boundary layer height
@@ -340,8 +411,11 @@ Final Project/
 │   └── processed/                  Intermediate CSVs
 │       ├── annual_raw.csv
 │       ├── monthly_raw.csv
-│       ├── weather_era5_ext.csv    Weather at station coordinates
-│       ├── weather_blh_ext.csv     BLH at station coordinates
+│       ├── weather_era5.csv        Weather at station coordinates (5-region stage)
+│       ├── weather_era5_ext.csv    Weather at station coordinates (22-country stage)
+│       ├── weather_blh.csv         BLH at station coordinates (5-region stage)
+│       ├── weather_blh_ext.csv     BLH at station coordinates (22-country stage)
+│       ├── hourly_features.csv     Station-month hourly aggregates (Experiment 7)
 │       └── dashboard/              CSV exports for the dashboard
 │
 ├── sql/                            SQL pipeline (run in order)
@@ -361,17 +435,29 @@ Final Project/
 ├── src/                            Production pipeline scripts
 │   ├── db.py                       MySQL connection
 │   ├── export_to_csv.py            Parquet → CSV
-│   ├── load_*_to_mysql.py          Portable Python loaders
-│   ├── fetch_era5*.py              ERA5 download scripts
-│   ├── era5_to_stations.py         Grid → station interpolation
-│   └── export_dashboard_csvs.py    Dashboard CSV export
+│   ├── load_*_to_mysql.py          Portable Python loaders (annual, monthly,
+│   │                               weather, BLH)
+│   ├── fetch_era5.py               ERA5 meteo + precip download
+│   ├── fetch_era5_blh.py           ERA5 BLH download
+│   ├── fetch_weather.py            Legacy Open-Meteo fetcher (superseded)
+│   ├── era5_to_stations.py         Grid → station interpolation (meteo)
+│   ├── era5_blh_to_stations.py     Grid → station interpolation (BLH)
+│   ├── era5_inspect.py             Diagnostic: inspect ERA5 NetCDF structure
+│   ├── check_weather_coverage.py   Diagnostic: coverage checks
+│   ├── export_dashboard_csvs.py    Dashboard CSV export
+│   ├── export_demo_data.py         Test-set predictions → app_data/
+│   ├── export_hourly_features.py   Hourly → station-month aggregates (Experiment 7)
+│   ├── generate_title_map.py       Renders reports/europe_map.png
+│   ├── radar_data.py               Computes app_data/radar_ratios.csv
+│   └── radar_chart.py              Renders reports/radar_fingerprints.png
 │
 ├── notebooks/                      Analysis notebooks
 │   ├── 01_data_loading_and_check.ipynb   Data inspection
-│   ├── 02_eda_air_quality.ipynb          EDA for 8 regions (incl. cities, multi-pollutant, weather)
+│   ├── 02_eda_air_quality.ipynb          EDA for 8 regions
 │   ├── 03_modeling_pm25.ipynb            Final production model
 │   ├── 04_modeling_experiments.ipynb     Experiment narrative
-│   └── 05_sql_findings.ipynb             Visuals for the SQL window-function queries
+│   ├── 05_sql_findings.ipynb             Visuals for the SQL window-function queries
+│   └── 06_seasonal_analysis.ipynb        Seasonal R² breakdown (per-month, per-season)
 │
 ├── experiments/                    Modeling experiments
 │   ├── README.md                   Full experiment log with verdicts
@@ -381,6 +467,7 @@ Final Project/
 │   ├── no_region/                  Region-ablation test (predictive check)
 │   ├── per_region/                 Per-region models (insight only)
 │   ├── quantile/                   Quantile regression for extreme events
+│   ├── hourly_features/            Experiment 7 — hourly aggregates (rejected)
 │   └── shap/                       SHAP analysis + plots
 │
 ├── models/                         Model artifacts (not tracked)
@@ -389,18 +476,21 @@ Final Project/
 │
 └── reports/                        Diagrams and images
     ├── data_pipeline.png
-    ├── europe_map.png              Title-slide map
-    └── schema_diagram.png          Database schema (OLAP design)
+    ├── europe_map.png              Region map (slides 1, 3)
+    ├── schema_diagram.png          Database schema (OLAP design)
+    ├── radar_fingerprints.png      2×2 radar grid of regional fingerprints
+    └── _radar_panels/              Four individual panels (intermediate)
 ```
 
 **Reading order for reviewers:**
 
 1. This README (you are here)
 2. `notebooks/02_eda_air_quality.ipynb` — the analytical story
-3. `notebooks/03_modeling_pm25.ipynb` — the final model
-4. `notebooks/04_modeling_experiments.ipynb` — the journey
-5. `notebooks/05_sql_findings.ipynb` — Visuals SQL
-6. `sql/` and `src/` — the reproducible pipeline
+3. `notebooks/06_seasonal_analysis.ipynb` — the seasonal breakdown
+4. `notebooks/03_modeling_pm25.ipynb` — the final model
+5. `notebooks/04_modeling_experiments.ipynb` — the journey
+6. `notebooks/05_sql_findings.ipynb` — SQL visuals
+7. `sql/` and `src/` — the reproducible pipeline
 
 ---
 
@@ -478,16 +568,6 @@ down from ~11 in the initial 2-region model. Adding the Western Balkans
 more than doubled the number of extreme samples (208 → 438), substantially
 improving extreme prediction.
 
-### What Would Improve It Further
-
-- **Hourly meteorology** — daily temperature inversions drive daily spikes
-- **Emission inventories** — actual traffic and industrial activity
-- **Satellite aerosol data** — MODIS or Sentinel-5P for continuous coverage
-- **Wildfire records** — major contributor to Iberian summer spikes
-- **Local geography** — street canyons, valley topography
-
-This is documented as future work.
-
 ### Model Artifact
 
 The tuned pipeline (preprocessing + XGBoost) is saved to:
@@ -500,8 +580,8 @@ observation with the same feature schema.
 
 ## Methodology: Modeling Experiments
 
-Beyond the baseline model, we tested four hypotheses about improving PM2.5
-prediction. Each is documented in full in `experiments/README.md`.
+Beyond the baseline model, we tested **seven hypotheses** about improving
+PM2.5 prediction. Each is documented in full in `experiments/README.md`.
 
 ### The country expansion (three stages)
 
@@ -604,31 +684,52 @@ changing the training objective rather than the feature set.
 **Two remedies tested:**
 
 1. **Quantile regression.** Train XGBoost with
-   `objective="reg:quantileerror"` at q=0.50 and q=0.95. The q=0.95 model
-   targets the upper tail directly.
-
+   `objective="reg:quantileerror"` at q=0.50 and q=0.95.
 2. **Log-transformed target.** Train on `log1p(pm25)` and invert
-   predictions with `expm1`. Compresses extremes in training, forces
-   proportional errors.
+   predictions with `expm1`.
 
 **Result:**
 
-- **Quantile q=0.95:** Overall test R² collapsed to −1.09 (worse than
-  predicting the mean for every row). Extreme-value MAE improved by only
-  0.07 µg/m³ — noise. Calibration was correct (98% of actuals fell below
-  the q=0.95 prediction), so the model *behaved* as a quantile model —
-  the tail simply wasn't predictable from these features.
+- **Quantile q=0.95:** Overall test R² collapsed to −1.09. Extreme-value
+  MAE improved by only 0.07 µg/m³ — noise. Calibration was correct
+  (98% of actuals fell below the q=0.95 prediction), so the model *behaved*
+  as a quantile model — the tail simply wasn't predictable from these
+  features.
 - **Log target:** Overall R² regressed. Extreme-value metrics unchanged
   from production.
 
 **Verdict:** Not adopted. The extreme-value bias is **informational, not
-methodological**. The features available at monthly resolution — weather,
-season, location, station type — do not contain the local-scale signal
-needed to predict individual extreme episodes. Fixing this requires finer
-temporal resolution (hourly meteorology), emissions inventories, or
-satellite observations. This is documented as future work in the Data
-Limitations section.
+methodological**. Fixing this requires finer temporal resolution (hourly
+meteorology), emissions inventories, or satellite observations.
 
+### Experiment 7 — Hourly Features ❌ Rejected (Leakage)
+
+**Hypothesis:** Station-month features derived from hourly measurements
+(daily max, days above 30 µg/m³, hourly std) will capture the daily-spike
+signal that monthly averages miss — and reduce extreme-value bias.
+
+**Method:** DuckDB aggregation over 4.5 GB of hourly EEA Parquet files
+into station-month features, then two variants:
+
+1. **Same-month features** — the aggregated features describe the *same*
+   month as the target.
+2. **Lagged features** — features shifted one month back, so the model
+   predicts month *N* from month *N−1* hourly statistics.
+
+**Result:**
+
+- **Same-month:** R² = 0.924, extreme bias +0.26. **This is data leakage.**
+  The features encode the target — the "improvement" is circular. Rejected
+  immediately; not treated as a success.
+- **Lagged:** R² = 0.730 (up from 0.710), but extreme-value bias got
+  **worse** — from −5.34 to −7.11 µg/m³. The model improved overall but
+  degraded on the cases it was meant to fix.
+
+**Verdict:** Not adopted. Documented as a negative result. The findings
+confirm that hourly signal does exist, but it isn't accessible at the
+monthly resolution the model operates at without leakage. A genuinely
+different approach — daily prediction, or hourly forecasting — would be
+required to use it honestly.
 
 ### What We Learned
 
@@ -640,6 +741,9 @@ Limitations section.
    on average — the region feature already captures what matters.
 4. **Explainability adds value.** SHAP confirmed the physics and revealed
    the continuous spatial gradient behind regional differences.
+5. **Leakage can look like success.** A same-month hourly feature produced
+   R² = 0.924 — and was completely invalid. The lagged version was honest
+   but didn't help.
 
 ---
 
@@ -669,12 +773,10 @@ post-Brexit changes to EEA reporting. Belgium and the Netherlands provide
 **1. Extreme-value prediction.**
 The model underestimates extreme PM2.5 events (bias −5.34 µg/m³). This is a
 data scarcity problem, not a modeling failure — only 438 of 24,344 test
-samples fall in the extreme range. Two remedies were tested and neither
-reduced the bias: quantile regression (q=0.95) degraded overall performance
-without improving the tail, and log-target transformation left extreme-value
-metrics unchanged. This confirms the limitation is informational rather than
-methodological. Further improvement requires granular data (hourly
-meteorology, emission inventories, satellite observations).
+samples fall in the extreme range. Three remedies were tested (quantile
+regression, log-target transformation, hourly features) and none reduced
+the bias without degrading overall performance. This confirms the limitation
+is informational rather than methodological.
 
 **2. Monthly aggregation.**
 The model operates on monthly averages. Daily pollution spikes (from
@@ -697,11 +799,10 @@ correlated across the historical record.
 
 ### How These Limitations Are Communicated
 
+- **In the presentation:** a dedicated "Know the Limits" slide
 - **In the dashboard:** captions and disclaimers on the trend chart and
   scenario comparison tool
 - **In the notebooks:** findings sections explicitly discuss model bias
-- **In the presentation:** limitations are presented as a dedicated slide
-  with next steps
 
 ---
 
@@ -759,8 +860,9 @@ MYSQL_DB=air_quality
 **EEA Air Quality Data:**
 
 1. Visit [zenodo.org/records/17085064](https://zenodo.org/records/17085064)
-2. Download `annual.parquet` and `monthly.parquet`
+2. Download `annual.parquet`, `monthly.parquet`, and the hourly zip
 3. Place them in `data/raw/`
+4. Expand the hourly zip into `data/raw/hourly/` (needed for Experiment 7 only)
 
 **ERA5 Weather Data:**
 
@@ -829,14 +931,34 @@ Open and run in sequence:
 2. `notebooks/02_eda_air_quality.ipynb`
 3. `notebooks/03_modeling_pm25.ipynb` — this saves the trained model
 4. `notebooks/04_modeling_experiments.ipynb`
+5. `notebooks/06_seasonal_analysis.ipynb`
 
-**Stage 8 — Run the dashboard:**
+**Stage 8 — Regenerate slide artifacts:**
+
+```bash
+python -m src.export_demo_data         # app_data/test_predictions.csv
+python -m src.radar_data               # app_data/radar_ratios.csv
+python -m src.generate_title_map       # reports/europe_map.png
+python -m src.radar_chart              # reports/radar_fingerprints.png
+```
+
+**Stage 9 — Run the dashboard:**
 
 ```bash
 streamlit run app.py
 ```
 
 Opens at `http://localhost:8501`.
+
+### Optional — Experiment 7 (hourly features)
+
+Only needed if you want to reproduce the rejected experiment:
+
+```bash
+python -m src.export_hourly_features
+```
+
+Then open `experiments/hourly_features/experiment.ipynb`.
 
 ### Note on `LOAD DATA LOCAL INFILE`
 
@@ -851,6 +973,8 @@ paths. These have been replaced by portable Python loaders
 - **The temporal split (2015–2021 train / 2022–2023 test)** ensures
   model evaluation reflects real forecasting conditions.
 - **The `data/` folder is not tracked in git.** All files are regenerable.
+- **`app_data/` is tracked** — small CSVs that let the presentation render
+  without a database.
 
 ---
 
@@ -862,7 +986,7 @@ paths. These have been replaced by portable Python loaders
 |------------|---------|
 | **MySQL 8.4** | Relational database — raw tables, analysis views, combined views |
 | **MySQL Workbench** | GUI for database exploration |
-| **DuckDB** | Ad-hoc Parquet inspection during development |
+| **DuckDB** | Ad-hoc Parquet inspection and hourly aggregation |
 | **Parquet** | Columnar storage format for source EEA data |
 | **NetCDF** | Gridded format for ERA5 weather data |
 | **CSV** | Intermediate format between Python and MySQL |
@@ -880,13 +1004,14 @@ paths. These have been replaced by portable Python loaders
 | **xarray** | Read and interpolate NetCDF (ERA5) |
 | **netCDF4** | Underlying NetCDF backend |
 | **cdsapi** | Copernicus CDS API client |
+| **duckdb** | In-process SQL engine for hourly aggregation |
 | **scikit-learn** | ML pipelines, preprocessing, model evaluation |
 | **xgboost** | Gradient boosting model |
 | **shap** | Model explainability |
 | **joblib** | Model persistence |
 | **matplotlib** | Static plots (notebooks) |
 | **seaborn** | Statistical visualizations |
-| **plotly** | Interactive charts (dashboard) |
+| **plotly** | Interactive charts (dashboard + presentation) |
 | **streamlit** | Interactive web dashboard |
 | **jupyter** | Notebook environment |
 
@@ -912,6 +1037,7 @@ paths. These have been replaced by portable Python loaders
 - **Hyperparameter tuning** — `RandomizedSearchCV` with 5-fold CV
 - **Evaluation metrics** — RMSE, MAE, R², extreme-value bias
 - **Feature importance** — gain-based and SHAP
+- **Ablation testing** — isolated effect of region and coordinates
 - **Log-transform** — for the Linear Regression baseline
 
 ### Communication
@@ -973,4 +1099,4 @@ by the author.** The pipeline is reproducible end-to-end from public data.
 
 ---
 
-*Last updated: September 2026*
+*Last updated: October 2026*
