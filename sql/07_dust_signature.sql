@@ -6,15 +6,18 @@
 -- ------------------------------------------------------------
 -- Query: PM10/PM2.5 ratio by region and month
 -- ------------------------------------------------------------
--- Finding (mainland Europe, 2015–2023):
---   - Iberia's ratio (1.68–2.32) is consistently higher than Central Europe's
---     (1.38–1.99) across all months. Annual average: Iberia 2.06, CE 1.67 —
---     a ~1.23× ratio, indicating a persistent mineral dust contribution.
---   - Iberia peaks in summer (Aug: 2.32) — consistent with Saharan dust
---     transport during the dry season.
---   - CE peaks mildly in summer (Jul: 1.99), likely soil resuspension,
---     and drops to its lowest in winter (Jan/Dec: 1.38) — the signature
---     of anthropogenic fine-particle sources (heating, traffic).
+-- Finding (mainland Europe, 2015–2023, 8 regions):
+--   - Three regions cross the 2.0 dust threshold annually:
+--     Southeastern Europe (2.58), Nordics (2.29), Iberia (2.06).
+--   - Nordics peaks in April (3.63) — spring road dust from studded
+--     tires and winter sand, not pollution.
+--   - Iberia peaks in summer (Aug: 2.32) — Saharan dust transport.
+--   - Southeastern Europe stays 2.0–3.0 most of the year — local soil
+--     resuspension on top of coal combustion.
+--   - Western Balkans stays below 2.0 (max 1.95) despite being Europe's
+--     most polluted region — the fingerprint of fine-particle coal
+--     combustion, not dust.
+--   - Central and Eastern Europe sit at ~1.5, the combustion baseline.
 
 SELECT 
     region,
