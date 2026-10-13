@@ -625,7 +625,7 @@ the R² gain was a bonus.
 **Hypothesis:** Training one model per region will reveal which features
 matter most where.
 
-**Result:** Weighted-average per-region R² = 0.556 (worse than the global
+**Result:** Weighted-average per-region R² = 0.618 (worse than the global
 0.710). The global model captures regional differences more efficiently.
 
 **But the analysis revealed** that different regions have different top

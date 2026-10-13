@@ -17,11 +17,14 @@ Extreme-value bias reduced from −10.95 to −5.34 µg/m³.
 | 1 | Add boundary layer height (BLH) | ✅ Done | R² 0.596 → 0.632 | Adopted |
 | 2 | Extended country coverage (multi-stage) | ✅ Done | R² → 0.710, extreme bias halved | Adopted |
 | 3 | Per-region models | ✅ Done | Weighted R² = 0.618 (vs 0.710 global) | Insight only |
-| 4 | SHAP analysis | ✅ Done | Confirmed physics (BLH, temp, year) | Insight only |
+| 4 | SHAP analysis | ✅ Done | Confirmed physics (longitude, year, BLH) | Insight only |
+| 5 | Region ablation | ✅ Done | ΔR² = 0.003 (region removed, coords kept) | Diagnostic |
+| 6 | Extreme-value remedies | ✅ Done | Quantile + log-target both failed to reduce bias | Not adopted |
+| 7 | Hourly features | ✅ Done | Same-month = leakage; lagged = worse extremes | Rejected |
 
 ---
 
-## Experiment 1 — Boundary Layer Height
+## Experiment 1 — Boundary Layer Height ✅ Adopted
 
 **Hypothesis:** Adding ERA5 boundary layer height (`blh_mean`) as a feature
 will improve the model's ability to predict pollution accumulation —
@@ -58,7 +61,7 @@ improvement is unambiguous across every metric and every model class.
 
 ---
 
-## Experiment 2 — Extended Country Coverage (Multi-Stage)
+## Experiment 2 — Extended Country Coverage (Multi-Stage) ✅ Adopted
 
 **Hypothesis:** Adding more European countries will increase extreme-value
 training samples, reducing the model's extreme-value bias.
@@ -110,7 +113,7 @@ region.
 
 ---
 
-## Experiment 3 — Per-Region Models
+## Experiment 3 — Per-Region Models ⚠️ Insight Only
 
 **Hypothesis:** Different European regions have different pollution
 drivers. Training one model per region may reveal which features
@@ -174,7 +177,7 @@ region** — a valuable narrative for the presentation.
 
 ---
 
-## Experiment 4 — SHAP Analysis
+## Experiment 4 — SHAP Analysis ⚠️ Insight Only
 
 **Hypothesis:** SHAP will explain *why* the final model makes the predictions
 it does, revealing directional relationships between features and PM2.5.
@@ -224,12 +227,118 @@ it does, revealing directional relationships between features and PM2.5.
 **Caveat:** SHAP values are in standardized units. Wide-range features
 (like longitude, spanning 56°) naturally produce larger values.
 
-**Verdict:** ✅ **Insight only.** SHAP doesn't change the model — it
+**Verdict:** ⚠️ **Insight only.** SHAP doesn't change the model — it
 explains it. The findings become a presentation chapter and README section.
 
 **Outputs:** `experiments/shap/shap_summary.png`, `shap_bar.png`,
 `shap_dependence_temp_mean.png`, `shap_dependence_blh_mean.png`,
 `feature_importance.csv`
+
+---
+
+## Experiment 5 — Region Ablation ✅ Diagnostic
+
+**Hypothesis:** During review, a concern was raised that the model might be
+relying on `region` as a lookup mechanism — memorizing regional averages
+rather than learning generalizable patterns. If true, the model would not
+be genuinely predictive.
+
+**Method:**
+- Train two variants with `region` removed
+- **Variant A:** drop region, keep latitude and longitude
+- **Variant B:** drop region, latitude, and longitude — leaving only weather,
+  season, and station metadata
+- Same temporal split and hyperparameters as production
+
+**Result:**
+
+| Variant | Features | Test R² | Δ vs production |
+|---------|----------|---------|-----------------|
+| Production | 14 (includes region) | 0.7098 | — |
+| A: no region | 13 (lat/lon kept) | 0.7072 | −0.003 |
+| B: no region, no lat/lon | 11 (weather + season only) | 0.3848 | −0.325 |
+
+**Key finding:** Removing `region` while keeping coordinates changes
+performance by 0.003 — noise. The model was not memorizing regional
+averages; `region` is interchangeable with coordinates. Variant B shows
+that geography is doing roughly half the predictive work — expected, since
+location proxies for underlying emissions.
+
+**Verdict:** ✅ **Diagnostic.** The concern is refuted. The model is
+predictive for a known location, given coordinates and weather. It is not
+a "weather alone" model — nor should it be.
+
+**Scripts:** `experiments/no_region/no_region_experiment.ipynb`
+
+---
+
+## Experiment 6 — Extreme-Value Remedies ❌ Tested, Not Adopted
+
+**Hypothesis:** The extreme-value bias (−5.34 µg/m³) might be reducible by
+changing the training objective rather than the feature set.
+
+**Two remedies tested:**
+
+1. **Quantile regression.** Train XGBoost with
+   `objective="reg:quantileerror"` at q=0.50 and q=0.95.
+2. **Log-transformed target.** Train on `log1p(pm25)` and invert
+   predictions with `expm1`.
+
+**Result:**
+
+- **Quantile q=0.95:** Overall test R² collapsed to −1.09 (worse than
+  predicting the mean for every row). Extreme-value MAE improved by only
+  0.07 µg/m³ — noise. Calibration was correct (98% of actuals fell below
+  the q=0.95 prediction), so the model *behaved* as a quantile model —
+  the tail simply wasn't predictable from these features.
+- **Log target:** Overall R² regressed. Extreme-value metrics unchanged
+  from production.
+
+**Verdict:** ❌ **Not adopted.** The extreme-value bias is **informational,
+not methodological**. The features available at monthly resolution —
+weather, season, location, station type — do not contain the local-scale
+signal needed to predict individual extreme episodes. Fixing this requires
+finer temporal resolution (hourly meteorology), emissions inventories, or
+satellite observations.
+
+**Scripts:** `experiments/quantile/quantile_experiment.ipynb`
+
+---
+
+## Experiment 7 — Hourly Features ❌ Rejected (Leakage)
+
+**Hypothesis:** Station-month features derived from hourly measurements
+(daily max, days above 30 µg/m³, hourly std) will capture the daily-spike
+signal that monthly averages miss — and reduce extreme-value bias.
+
+**Method:** DuckDB aggregation over 4.5 GB of hourly EEA Parquet files
+into station-month features, then two variants:
+
+1. **Same-month features** — the aggregated features describe the *same*
+   month as the target.
+2. **Lagged features** — features shifted one month back, so the model
+   predicts month *N* from month *N−1* hourly statistics.
+
+**Result:**
+
+- **Same-month:** R² = 0.924, extreme bias +0.26. **This is data leakage.**
+  The features encode the target — the "improvement" is circular. Rejected
+  immediately; not treated as a success.
+- **Lagged:** R² = 0.730 (up from 0.710), but extreme-value bias got
+  **worse** — from −5.34 to −7.11 µg/m³. The model improved overall but
+  degraded on the cases it was meant to fix.
+
+**Verdict:** ❌ **Rejected.** Documented as a negative result. The findings
+confirm that hourly signal does exist, but it isn't accessible at the
+monthly resolution the model operates at without leakage. A genuinely
+different approach — daily prediction, or hourly forecasting — would be
+required to use it honestly.
+
+**Scripts:**
+- `src/export_hourly_features.py` — DuckDB aggregation
+- `experiments/hourly_features/experiment.ipynb` — both variants tested
+
+**Data:** `data/processed/hourly_features.csv` (116,115 rows, 1,979 stations)
 
 ---
 
@@ -239,6 +348,12 @@ explains it. The findings become a presentation chapter and README section.
 |-------|--------------|
 | `notebooks/03_modeling_pm25.ipynb` | Final model with all numbers |
 | `notebooks/04_modeling_experiments.ipynb` | Full narrative of this journey |
-| `experiments/countries/` | SQL views + interpolation scripts for the extended dataset |
+| `notebooks/06_seasonal_analysis.ipynb` | Seasonal R² breakdown (post-model) |
 | `experiments/baseline/` | Baseline model snapshot (R² = 0.596) |
 | `experiments/blh/` | BLH experiment snapshot (R² = 0.632) |
+| `experiments/countries/` | SQL views + interpolation scripts for the extended dataset |
+| `experiments/per_region/` | Per-region model scripts + results |
+| `experiments/quantile/` | Experiment 6 — extreme-value remedies |
+| `experiments/no_region/` | Experiment 5 — region ablation |
+| `experiments/hourly_features/` | Experiment 7 — hourly features (rejected) |
+| `experiments/shap/` | SHAP plots + feature importance |
