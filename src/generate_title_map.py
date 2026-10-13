@@ -42,7 +42,7 @@ fig = px.scatter_geo(
     color="region",
     color_discrete_map=region_colors,
     projection="mercator",
-    width=1600, height=1000,
+    width=2000, height=800,
 )
 
 # Dots — slightly smaller, no outline
@@ -67,8 +67,8 @@ fig.update_layout(
         showframe=False,
         showrivers=False,
         showlakes=False,
-        lataxis=dict(range=[34, 72]),
-        lonaxis=dict(range=[-14, 42]),
+        lataxis=dict(range=[38, 68]),
+        lonaxis=dict(range=[-25, 45]),
     ),
     showlegend=False,
     margin=dict(l=0, r=0, t=0, b=0),
