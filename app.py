@@ -140,6 +140,39 @@ def compute_city_summary(_df):
 
 city_summary = compute_city_summary(df_full)
 
+@st.cache_data
+def get_station_city_map(_df_full):
+    """Precompute station → nearest city mapping. Cached — heavy NN fit runs once."""
+    station_meta = _df_full[["station_id", "latitude", "longitude"]].drop_duplicates()
+    nn = NearestNeighbors(n_neighbors=1)
+    nn.fit(major_cities[["lat", "lon"]].values)
+    distances, indices = nn.kneighbors(station_meta[["latitude", "longitude"]].values)
+    station_meta["city"] = major_cities.iloc[indices.flatten()]["city"].values
+    station_meta["distance_km"] = distances.flatten() * 111
+    return station_meta[["station_id", "city", "distance_km"]]
+
+city_country = {
+    "Lisbon": "Portugal", "Porto": "Portugal",
+    "Madrid": "Spain", "Barcelona": "Spain", "Valencia": "Spain", "Seville": "Spain",
+    "Paris": "France", "Lyon": "France", "Marseille": "France",
+    "Berlin": "Germany", "Munich": "Germany", "Hamburg": "Germany", "Frankfurt": "Germany",
+    "Prague": "Czechia", "Vienna": "Austria", "Bratislava": "Slovakia",
+    "London": "United Kingdom", "Manchester": "United Kingdom", "Birmingham": "United Kingdom",
+    "Brussels": "Belgium", "Antwerp": "Belgium",
+    "Amsterdam": "Netherlands", "Rotterdam": "Netherlands",
+    "Rome": "Italy", "Milan": "Italy", "Naples": "Italy", "Turin": "Italy",
+    "Athens": "Greece", "Thessaloniki": "Greece",
+    "Warsaw": "Poland", "Krakow": "Poland",
+    "Bucharest": "Romania",
+    "Stockholm": "Sweden", "Gothenburg": "Sweden",
+    "Helsinki": "Finland", "Oslo": "Norway",
+    "Istanbul": "Turkey", "Ankara": "Turkey", "Izmir": "Turkey",
+    "Sarajevo": "Bosnia and Herzegovina",
+    "Skopje": "North Macedonia",
+    "Belgrade": "Serbia",
+    "Pristina": "Kosovo",
+}
+
 # ---------------------------------------------------------------------------
 # Region config for the scenario predictor
 # ---------------------------------------------------------------------------
@@ -1866,25 +1899,1918 @@ def slide_12_recommendations():
 # ===========================================================================
 
 def presentation_nav():
-    col1, col2, col3 = st.columns([1, 4, 1])
-    with col1:
-        if st.button("← Back", disabled=st.session_state.slide == 1, width="stretch"):
-            st.session_state.slide -= 1
-            st.rerun()
-    with col2:
+    with st.container(key="pres_nav"):
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("←", key="nav_back",
+                         disabled=st.session_state.slide == 1,
+                         use_container_width=True):
+                st.session_state.slide -= 1
+                st.rerun()
+        with col2:
+            if st.button("→", key="nav_next",
+                         disabled=st.session_state.slide == 12,
+                         use_container_width=True):
+                st.session_state.slide += 1
+                st.rerun()
+
         st.markdown(
-            f"<div style='text-align:center;color:#666;padding-top:8px'>"
-            f"Slide {st.session_state.slide} of 12</div>",
+            f'<div style="text-align:center;color:#888;font-size:0.78rem;'
+            f'margin-top:8px;letter-spacing:0.05em;">'
+            f'{st.session_state.slide} / 12</div>',
             unsafe_allow_html=True,
         )
-    with col3:
-        if st.button("Next →", disabled=st.session_state.slide == 12, width="stretch"):
-            st.session_state.slide += 1
-            st.rerun()
 
 # ===========================================================================
 # EXPLORER MODE
 # ===========================================================================
+
+def tab_prediction():
+    st.markdown("""
+<style>
+    .pred-header {
+        margin: 0 0 24px 0;
+    }
+    .pred-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .pred-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .pred-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .pred-note {
+        font-size: 0.85rem;
+        color: #c0c0c0;
+        line-height: 1.6;
+        padding: 14px 20px;
+        background: rgba(255, 255, 255, 0.04);
+        border-left: 3px solid #17becf;
+        border-radius: 4px;
+        margin-top: 16px;
+    }
+    .pred-note b { color: #ffffff; }
+    .hist-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 22px;
+    }
+    .hist-table th {
+        text-align: left;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #c0c0c0;
+        padding: 8px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .hist-table td {
+        padding: 14px;
+        font-size: 0.92rem;
+        color: #cfcfcf;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        vertical-align: middle;
+    }
+    .hist-table td.city {
+        font-weight: 700;
+        color: #ffffff;
+    }
+    .hist-table td.num {
+        font-family: 'SF Mono', 'Consolas', monospace;
+        font-weight: 600;
+        color: #17becf;
+    }
+</style>
+<div class="pred-header">
+    <div class="accent"></div>
+    <h1>Compare Two Cities</h1>
+    <p class="subtitle">Pick two cities and a month — see how the model estimates PM2.5, and how it compares to the historical average.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # City → region mapping (12 cities spanning the range, worst → cleanest)
+    city_to_region = [
+        ("Sarajevo",  "Western Balkans"),
+        ("Skopje",    "Western Balkans"),
+        ("Krakow",    "Eastern Europe"),
+        ("Istanbul",  "Southeastern Europe"),
+        ("Naples",    "Southern Europe"),
+        ("Athens",    "Southern Europe"),
+        ("Paris",     "Central Europe"),
+        ("Berlin",    "Central Europe"),
+        ("Madrid",    "Iberia"),
+        ("London",    "Western Europe"),
+        ("Oslo",      "Nordics"),
+        ("Stockholm", "Nordics"),
+    ]
+    city_names = [c[0] for c in city_to_region]
+    city_lookup = dict(city_to_region)
+
+    # Historical averages per city per month (from df_full, via station mapping)
+    @st.cache_data
+    def compute_city_history(_df):
+        from sklearn.neighbors import NearestNeighbors
+        meta = _df[["station_id", "latitude", "longitude"]].drop_duplicates()
+        nn = NearestNeighbors(n_neighbors=1)
+        nn.fit(major_cities[["lat", "lon"]].values)
+        dist, idx = nn.kneighbors(meta[["latitude", "longitude"]].values)
+        meta["city"] = major_cities.iloc[idx.flatten()]["city"].values
+        meta["distance_km"] = dist.flatten() * 111
+        merged = _df.merge(meta[["station_id", "city", "distance_km"]],
+                           on="station_id", how="left")
+        merged = merged[merged["distance_km"] <= 50]
+        hist = merged.groupby(["city", "month"])["pm25"].mean()
+        return hist
+
+    city_history = compute_city_history(df_full)
+
+    # Month-to-temperature rule
+    def month_to_temp(month):
+        if month in (12, 1, 2):
+            return "Cold"
+        if month in (6, 7, 8):
+            return "Warm"
+        return "Typical"
+
+    month_names = ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"]
+
+    # ---- Inputs ----
+    col_a, col_b = st.columns(2)
+    with col_a:
+        city_a = st.selectbox("City A", city_names, index=0, key="pred_city_a")
+    with col_b:
+        city_b = st.selectbox("City B", city_names, index=11, key="pred_city_b")
+
+    month = st.slider("Month", 1, 12, 1, key="pred_month",
+                      format="%d")
+    st.markdown(
+        f'<div style="font-size:0.85rem;color:#c0c0c0;margin-top:-6px;">'
+        f'<b style="color:#fff;">{month_names[month-1]}</b></div>',
+        unsafe_allow_html=True,
+    )
+
+    temp_level = month_to_temp(month)
+
+    # ---- Predictions ----
+    pred_a = predict_scenario(city_lookup[city_a], "background", month, temp_level)
+    pred_b = predict_scenario(city_lookup[city_b], "background", month, temp_level)
+
+    st.markdown("---")
+
+    col_ma, col_mb, col_diff = st.columns(3)
+    col_ma.metric(f"{city_a}", f"{pred_a:.1f} µg/m³")
+    col_mb.metric(f"{city_b}", f"{pred_b:.1f} µg/m³")
+    diff = pred_b - pred_a
+    diff_pct = (diff / pred_a) * 100 if pred_a > 0 else 0
+    col_diff.metric("Difference (B − A)", f"{diff:+.1f} µg/m³", f"{diff_pct:+.0f}%")
+
+    # ---- Historical comparison ----
+    st.markdown("##### How does the model compare to history?")
+    try:
+        hist_a = city_history.loc[(city_a, month)]
+        hist_b = city_history.loc[(city_b, month)]
+    except KeyError:
+        hist_a = float("nan")
+        hist_b = float("nan")
+
+    st.markdown(f"""
+<table class="hist-table">
+  <thead>
+    <tr>
+      <th>City</th>
+      <th>Model prediction</th>
+      <th>Historical average · {month_names[month-1]}</th>
+      <th>Difference</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="city">{city_a}</td>
+      <td class="num">{pred_a:.1f}</td>
+      <td class="num">{hist_a:.1f}</td>
+      <td>{pred_a - hist_a:+.1f}</td>
+    </tr>
+    <tr>
+      <td class="city">{city_b}</td>
+      <td class="num">{pred_b:.1f}</td>
+      <td class="num">{hist_b:.1f}</td>
+      <td>{pred_b - hist_b:+.1f}</td>
+    </tr>
+  </tbody>
+</table>
+""", unsafe_allow_html=True)
+
+    st.markdown("""
+<div class="pred-note">
+    <b>What this does:</b> the model predicts monthly PM2.5 for a <i>background</i> monitoring
+    station in each city's region, given the month and typical season temperatures.
+    The "historical average" is what the actual data shows for that city and month,
+    across all years. If the two numbers are close, the model is capturing the pattern.
+    The model underestimates the most extreme winter events by ~5 µg/m³ — a known
+    limitation, not a mistake.
+</div>
+""", unsafe_allow_html=True)
+
+def tab_where(df, df_full):
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>Where Is the Problem Worst?</h1>
+    <p class="subtitle">Regional, country, city, and station-level views. All sections respect the sidebar filters.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 1: Regional comparison ----
+    with st.expander("Regional comparison", expanded=True):
+        region_means = df.groupby("region")["pm25"].mean().sort_values(ascending=False)
+
+        if len(region_means) >= 2:
+            col1, col2, col3 = st.columns(3)
+            col1.metric("Dirtiest", region_means.index[0], f"{region_means.iloc[0]:.2f} µg/m³")
+            col2.metric("Cleanest", region_means.index[-1], f"{region_means.iloc[-1]:.2f} µg/m³")
+            col3.metric("Spread", f"{region_means.iloc[0]/region_means.iloc[-1]:.1f}×")
+            st.markdown("<br>", unsafe_allow_html=True)
+
+        bar_df = region_means.reset_index()
+        bar_df.columns = ["Region", "PM2.5"]
+        fig = px.bar(bar_df.sort_values("PM2.5"), x="PM2.5", y="Region",
+                     orientation="h", color="Region",
+                     color_discrete_map=region_colors,
+                     text="PM2.5", height=400)
+        fig.update_traces(texttemplate="%{text:.2f}", textposition="outside")
+        fig.add_vline(x=5, line_dash="dash", line_color="#d62728", line_width=1.5)
+        fig.add_annotation(x=5, xref="x", y=1.06, yref="paper",
+                           text="WHO · 5 µg/m³", showarrow=False,
+                           font=dict(color="#ff6b6b", size=11), xanchor="left")
+        fig.update_layout(showlegend=False,
+                          margin=dict(l=0, r=60, t=40, b=0),
+                          paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)",
+                          font={"color": "#ffffff"})
+        fig.update_xaxes(title="Mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+    # ---- Section 2: Monitoring network map ----
+    with st.expander("Monitoring network map", expanded=False):
+        station_avg = (df.groupby(["station_id", "region", "latitude", "longitude"])
+                       .agg(avg_pm25=("pm25", "mean")).reset_index())
+        fig_map = px.scatter_map(
+            station_avg, lat="latitude", lon="longitude",
+            color="avg_pm25", size="avg_pm25",
+            color_continuous_scale="RdYlGn_r", size_max=12,
+            zoom=3, center={"lat": 50, "lon": 12},
+            map_style="carto-positron", height=520,
+        )
+        fig_map.update_coloraxes(cmin=5, cmax=22)
+        st.plotly_chart(fig_map, use_container_width=True)
+
+    # ---- Section 3: Country ranking ----
+    with st.expander("Country ranking", expanded=False):
+        country_means = (df.groupby(["country", "region"])["pm25"]
+                         .mean().round(2).reset_index()
+                         .sort_values("pm25"))
+
+        fig = px.bar(country_means, x="pm25", y="country", orientation="h",
+                     color="region", color_discrete_map=region_colors,
+                     text="pm25", height=650)
+        fig.update_traces(texttemplate="%{text:.2f}", textposition="outside")
+        fig.add_vline(x=5, line_dash="dash", line_color="#d62728", line_width=1.5)
+        fig.update_layout(
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(title="Mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+    # ---- Section 4: City ranking ----
+    with st.expander("City ranking", expanded=False):
+        station_city_map = get_station_city_map(df_full)
+        df_city = df.merge(station_city_map, on="station_id", how="left")
+        df_city = df_city[df_city["distance_km"] <= 50]
+
+        city_counts = df_city.groupby("city")["station_id"].nunique()
+        valid_cities = city_counts[city_counts >= 3].index
+        df_city = df_city[df_city["city"].isin(valid_cities)]
+
+        filtered_city = (df_city.groupby("city")["pm25"]
+                         .mean().round(2).reset_index())
+        filtered_city.columns = ["city", "mean"]
+
+        view = st.radio(
+            "View",
+            ["One per country (worst-polluted)", "All cities"],
+            horizontal=True, key="city_view",
+            label_visibility="collapsed",
+        )
+
+        if view == "One per country (worst-polluted)":
+            filtered_city["country"] = filtered_city["city"].map(city_country)
+            filtered_city = filtered_city.dropna(subset=["country"])
+            filtered_city = (filtered_city.sort_values("mean", ascending=False)
+                             .drop_duplicates(subset="country", keep="first")
+                             .sort_values("mean"))
+        else:
+            filtered_city = filtered_city.sort_values("mean")
+
+        fig = px.bar(filtered_city, x="mean", y="city", orientation="h",
+                     height=max(450, len(filtered_city) * 22))
+        fig.update_traces(
+            marker_color="steelblue",
+            hovertemplate="<b>%{y}</b><br>%{x:.2f} µg/m³<extra></extra>",
+        )
+        fig.add_vline(x=5, line_dash="dash", line_color="#d62728", line_width=1.5)
+        fig.update_layout(margin=dict(l=0, r=60, t=10, b=0),
+                          paper_bgcolor="rgba(0,0,0,0)",
+                          plot_bgcolor="rgba(0,0,0,0)",
+                          font={"color": "#ffffff"})
+        fig.update_xaxes(title="Mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)",
+                         tickfont=dict(size=11))
+        st.plotly_chart(fig, use_container_width=True)
+
+    # ---- Section 5: Station type breakdown ----
+    with st.expander("Station type breakdown", expanded=False):
+        stype = df.groupby(["region", "station_type"])["pm25"].mean().reset_index()
+        stype.columns = ["Region", "Station Type", "PM2.5"]
+
+        fig = px.bar(stype, x="Station Type", y="PM2.5", color="Region",
+                     barmode="group", color_discrete_map=region_colors,
+                     height=450)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="Mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+def tab_when(df, df_full):
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .when-note {
+        font-size: 0.88rem;
+        color: #c0c0c0;
+        line-height: 1.7;
+        margin-top: 14px;
+    }
+    .when-note b { color: #ffffff; }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>When Does It Peak?</h1>
+    <p class="subtitle">Five distinct seasonal regimes — no single European calendar.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 1: Seasonal curves by region ----
+    with st.expander("Seasonal curves by region", expanded=True):
+        seasonal = df.groupby(["region", "month"])["pm25"].mean().reset_index()
+        seasonal.columns = ["Region", "Month", "PM2.5"]
+
+        fig = px.line(seasonal, x="Month", y="PM2.5", color="Region",
+                      markers=True, color_discrete_map=region_colors,
+                      height=440)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(dtick=1, title="Month",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="when-note">
+<b>Extreme winter peaks:</b> Western Balkans (Jan 52), Turkey (Nov 31), Poland (Jan 31) — coal-driven<br>
+<b>Moderate winter:</b> Central and Southern Europe — heating + traffic<br>
+<b>Flatter Mediterranean:</b> Iberia — summer dust signature<br>
+<b>Winter–spring plateau:</b> Western Europe — heating-independent baseline<br>
+<b>Low &amp; stable:</b> Nordics — 5–8 µg/m³ year-round
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 2: Monthly distribution (boxplot) ----
+    with st.expander("Monthly distribution", expanded=False):
+        fig = px.box(df, x="month", y="pm25", color="month",
+                     color_discrete_sequence=px.colors.sequential.Viridis,
+                     height=440)
+        fig.update_layout(
+            showlegend=False,
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(dtick=1, title="Month",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="PM2.5 (µg/m³)", range=[0, 60],
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+    # ---- Section 3: UK seasonal pattern ----
+    with st.expander("UK seasonal pattern — the outlier", expanded=False):
+        uk = df_full[df_full["country"] == "GB"].copy()
+        ce = df_full[df_full["region"] == "Central Europe"].copy()
+
+        if len(uk) == 0:
+            st.info("No UK data in the current filter range.")
+        else:
+            uk_monthly = uk.groupby("month")["pm25"].mean().round(2)
+            ce_monthly = ce.groupby("month")["pm25"].mean().round(2)
+
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(
+                x=uk_monthly.index, y=uk_monthly.values,
+                mode="lines+markers", name="UK (Western Europe)",
+                line=dict(color="#9467bd", width=2.5),
+            ))
+            fig.add_trace(go.Scatter(
+                x=ce_monthly.index, y=ce_monthly.values,
+                mode="lines+markers", name="Central Europe",
+                line=dict(color="#1f77b4", width=2.5),
+            ))
+            fig.update_layout(
+                height=400,
+                margin=dict(l=0, r=20, t=10, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font={"color": "#ffffff"},
+                legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                            xanchor="center", x=0.5,
+                            bgcolor="rgba(0,0,0,0)", font=dict(size=11)),
+            )
+            fig.update_xaxes(dtick=1, title="Month",
+                             gridcolor="rgba(255,255,255,0.08)")
+            fig.update_yaxes(title="PM2.5 (µg/m³)",
+                             gridcolor="rgba(255,255,255,0.08)")
+            st.plotly_chart(fig, use_container_width=True)
+
+            st.markdown("""
+<div class="when-note">
+The UK has a <b>flat winter–spring plateau</b> — Central Europe drops sharply
+from March to April as heating season ends, while the UK stays flat until May.
+<br><br>
+<b>Why:</b> the UK's pollution is heating-independent — traffic-dominated and
+weather-driven. Continental Europe's winter peak comes from residential heating.
+<br><br>
+<b>Note:</b> 2020–2021 are missing from the UK data (post-Brexit EEA reporting gap).
+Belgium and the Netherlands provide continuous coverage for Western Europe.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 4: Year-over-year trend ----
+    with st.expander("Year-over-year trend", expanded=False):
+        yearly = df.groupby(["region", "year"])["pm25"].mean().reset_index()
+        yearly.columns = ["Region", "Year", "PM2.5"]
+
+        fig = px.line(yearly, x="Year", y="PM2.5", color="Region",
+                      markers=True, color_discrete_map=region_colors,
+                      height=420)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(dtick=1, title="Year",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+def tab_chemistry(df_full):
+    import pandas as pd
+    from pathlib import Path
+    import plotly.graph_objects as go
+
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .chem-note {
+        font-size: 0.88rem;
+        color: #c0c0c0;
+        line-height: 1.7;
+        margin-top: 14px;
+    }
+    .chem-note b { color: #ffffff; }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>What's in the Air?</h1>
+    <p class="subtitle">Five pollutants, eight regions — each with its own chemical signature.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # Load pollutant data ONCE — used by sections 3 and 4
+    @st.cache_data
+    def load_pollutants():
+        return pd.read_sql(
+            "SELECT region, pm25, pm10, no2, o3, so2, month FROM pm25_monthly_ext",
+            get_engine(),
+        )
+
+    df_pol = load_pollutants()
+
+    # ---- Section 1: Interactive radar ----
+    with st.expander("Regional chemical fingerprints (radar)", expanded=True):
+        csv_path = Path("app_data/radar_ratios.csv")
+        if not csv_path.exists():
+            st.warning("Radar data not found at app_data/radar_ratios.csv")
+        else:
+            ratios_df = pd.read_csv(csv_path).set_index("region")
+
+            selected_regions = [
+                "Nordics", "Western Balkans", "Southeastern Europe",
+                "Iberia", "Western Europe",
+            ]
+
+            pollutants = [
+                ("PM2.5", "pm25"),
+                ("PM10",  "pm10"),
+                ("NO₂",   "no2"),
+                ("O₃",    "o3"),
+                ("SO₂",   "so2"),
+            ]
+            theta_labels = [label for label, _ in pollutants]
+
+            def hex_to_rgba(hex_color, alpha=0.20):
+                h = hex_color.lstrip("#")
+                r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+                return f"rgba({r},{g},{b},{alpha})"
+
+            fig = go.Figure()
+
+            fig.add_trace(go.Scatterpolar(
+                r=[1, 1, 1, 1, 1, 1],
+                theta=theta_labels + [theta_labels[0]],
+                mode="lines",
+                line=dict(color="rgba(255,255,255,0.45)", width=1.5, dash="dash"),
+                name="EU average",
+                hoverinfo="skip",
+            ))
+
+            for region in selected_regions:
+                if region not in ratios_df.index:
+                    continue
+                row = ratios_df.loc[region]
+                r_values = [float(row[col]) for _, col in pollutants]
+                r_closed = r_values + [r_values[0]]
+                theta_closed = theta_labels + [theta_labels[0]]
+
+                fig.add_trace(go.Scatterpolar(
+                    r=r_closed, theta=theta_closed,
+                    fill="toself", name=region,
+                    line=dict(color=region_colors[region], width=2.5),
+                    fillcolor=hex_to_rgba(region_colors[region], 0.22),
+                    hovertemplate=(
+                        f"<b>{region}</b><br>"
+                        "%{theta}: %{r:.2f}× EU avg<extra></extra>"
+                    ),
+                ))
+
+            fig.update_layout(
+                polar=dict(
+                    bgcolor="rgba(0,0,0,0)",
+                    radialaxis=dict(
+                        visible=True, range=[0, 3.6],
+                        gridcolor="rgba(255,255,255,0.10)",
+                        tickfont=dict(color="#c0c0c0", size=9),
+                        tickvals=[0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
+                    ),
+                    angularaxis=dict(
+                        gridcolor="rgba(255,255,255,0.15)",
+                        tickfont=dict(color="#e8e8e8", size=13),
+                    ),
+                ),
+                showlegend=True,
+                legend=dict(orientation="h", yanchor="top", y=-0.06,
+                            xanchor="center", x=0.5,
+                            bgcolor="rgba(0,0,0,0)",
+                            font=dict(color="#e8e8e8", size=11)),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(l=60, r=60, t=20, b=20),
+                height=520,
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+            st.markdown("""
+<div class="chem-note">
+<b>Western Balkans</b> — the coal signature. SO₂ at 3.49× the EU average.<br>
+<b>Southeastern Europe (TR)</b> — coal, traffic, and coarse dust combined.<br>
+<b>Iberia</b> — the only region where ozone runs above the EU average.<br>
+<b>Western Europe</b> — traffic-dominant. NO₂ elevated, SO₂ low.<br>
+<b>Nordics</b> — clean across all pollutants. SO₂ at just 0.16×.
+</div>
+""", unsafe_allow_html=True)
+
+        # ---- Section 2: Dust ratio ----
+    with st.expander("Dust fingerprint (PM10/PM2.5 ratio)", expanded=False):
+        df_dust = df_pol.dropna(subset=["pm10", "pm25"]).copy()
+        df_dust["dust_ratio"] = df_dust["pm10"] / df_dust["pm25"].replace(0, float("nan"))
+
+        # ---- Monthly chart ----
+        st.markdown("###### Monthly pattern")
+        dust = (df_dust.groupby(["region", "month"])["dust_ratio"]
+                .mean().round(2).reset_index())
+        dust.columns = ["Region", "Month", "Ratio"]
+
+        fig = px.line(dust, x="Month", y="Ratio", color="Region",
+                      markers=True, color_discrete_map=region_colors,
+                      height=420)
+        fig.add_hline(y=2.0, line_dash="dash", line_color="#d62728",
+                      line_width=1.5,
+                      annotation_text="Dust threshold (2.0)",
+                      annotation_position="bottom right",
+                      annotation_font_color="#ff6b6b",
+                      annotation_font_size=11)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(dtick=1, title="Month",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="PM10 / PM2.5 ratio",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        # ---- Annual bar chart ----
+        st.markdown("###### Annual average — which regions cross the threshold?")
+        annual = (df_dust.groupby("region")["dust_ratio"]
+                  .mean().round(2).sort_values(ascending=True).reset_index())
+        annual.columns = ["Region", "Ratio"]
+
+        fig_ann = px.bar(annual, x="Ratio", y="Region", orientation="h",
+                         height=380, text="Ratio",
+                         color="Ratio",
+                         color_continuous_scale=["#1f77b4", "#1f77b4", "#d62728", "#d62728"],
+                         range_color=[1.4, 2.6])
+        fig_ann.update_traces(
+            texttemplate="%{text:.2f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig_ann.add_vline(x=2.0, line_dash="dash", line_color="#d62728",
+                          line_width=1.5)
+        fig_ann.update_layout(
+            showlegend=False,
+            coloraxis_showscale=False,
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig_ann.update_xaxes(title="Annual PM10 / PM2.5 ratio",
+                             range=[0, annual["Ratio"].max() * 1.18],
+                             gridcolor="rgba(255,255,255,0.08)")
+        fig_ann.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig_ann, use_container_width=True)
+
+        # ---- Note ----
+        st.markdown("""
+<div class="chem-note">
+<b>Three regions cross the 2.0 threshold in most months:</b><br>
+&nbsp;&nbsp;• <b>Nordics</b> — peaks at <b>3.63 in April</b> (spring road dust). Annual average: 2.29.<br>
+&nbsp;&nbsp;• <b>Southeastern Europe (TR)</b> — peaks at <b>3.05 in September</b>. Above 2.0 in 11 of 12 months. Annual average: 2.58.<br>
+&nbsp;&nbsp;• <b>Iberia</b> — peaks at <b>2.32 in August</b> (Saharan dust). Annual average: 2.06.<br><br>
+<b>Western Balkans stays below 2.0 in every month</b> — the fingerprint of
+fine-particle <b>coal combustion</b>, not dust. High PM2.5 with a low dust ratio
+is the opposite signature of the Nordics.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 3: Single-pollutant breakdowns ----
+    with st.expander("Single-pollutant profiles (SO₂, NO₂, O₃)", expanded=False):
+        col1, col2, col3 = st.columns(3)
+
+        def single_pollutant_chart(container, col_name, title, color, threshold=None):
+            with container:
+                st.markdown(f"###### {title}")
+                subset = df_pol.dropna(subset=[col_name])
+                means = (subset.groupby("region")[col_name]
+                         .mean().round(1).sort_values(ascending=True).reset_index())
+
+                # Extra headroom on the x-axis so labels don't clip
+                x_max = means[col_name].max() * 1.25
+
+                fig = px.bar(means, x=col_name, y="region", orientation="h",
+                             height=340, text=col_name)
+                fig.update_traces(marker_color=color,
+                                  texttemplate="%{text:.1f}",
+                                  textposition="outside",
+                                  cliponaxis=False)
+                if threshold:
+                    fig.add_vline(x=threshold, line_dash="dash",
+                                  line_color="#d62728", line_width=1.2)
+                fig.update_layout(
+                    showlegend=False,
+                    margin=dict(l=0, r=40, t=10, b=0),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    font={"color": "#ffffff"},
+                )
+                fig.update_xaxes(title=f"Mean {col_name.upper()} (µg/m³)",
+                                 range=[0, x_max],
+                                 gridcolor="rgba(255,255,255,0.08)")
+                fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)",
+                                 tickfont=dict(size=10))
+                st.plotly_chart(fig, use_container_width=True)
+
+        single_pollutant_chart(col1, "so2", "SO₂ — coal marker", "#9467bd", threshold=20)
+        single_pollutant_chart(col2, "no2", "NO₂ — traffic marker", "#17becf")
+        single_pollutant_chart(col3, "o3",  "O₃ — ozone", "#2ca02c")
+
+        st.markdown("""
+<div class="chem-note">
+<b>SO₂</b> varies 22× across Europe — the largest spread of any pollutant. Western Balkans at 19.3 µg/m³, Nordics at 0.9.<br>
+<b>NO₂</b> — the surprise: Turkey leads (36.7), not the Western Balkans. The Balkans' problem is coal, not traffic.<br>
+<b>O₃</b> — runs the <i>opposite</i> way. Southern Europe and Iberia (sunniest) have the highest ozone. It's a summer pollutant.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 4: Full chemical fingerprint heatmap ----
+    with st.expander("Full chemical fingerprint (all 8 regions)", expanded=False):
+        pollutants_list = ["pm25", "pm10", "no2", "o3", "so2"]
+        regional_poll = df_pol.groupby("region")[pollutants_list].mean().round(2)
+        eu_mean = df_pol[pollutants_list].mean()
+        normalized = (regional_poll / eu_mean).round(2)
+
+        fig = px.imshow(normalized, text_auto=".2f",
+                        color_continuous_scale="RdBu_r",
+                        color_continuous_midpoint=1.0, aspect="auto",
+                        height=420)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="chem-note">
+Values are ratios to the European average (1.0 = equal to the mean).
+Same word — "pollution" — different sources everywhere. Coal in the Balkans,
+dust in Iberia, traffic in Western Europe.
+</div>
+""", unsafe_allow_html=True)
+
+def tab_physics(df_full):
+    import pandas as pd
+    from scipy import stats
+    import plotly.graph_objects as go
+
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .phys-note {
+        font-size: 0.88rem;
+        color: #c0c0c0;
+        line-height: 1.7;
+        margin-top: 14px;
+    }
+    .phys-note b { color: #ffffff; }
+    .causal-chain {
+        font-size: 0.92rem;
+        color: #e0e0e0;
+        line-height: 1.8;
+        padding: 18px 24px;
+        background: rgba(255, 255, 255, 0.04);
+        border-left: 4px solid #ffc107;
+        border-radius: 4px;
+        margin-top: 14px;
+    }
+    .causal-chain b { color: #ffffff; }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>Why Is It Worst There?</h1>
+    <p class="subtitle">The weather and physics behind the pollution patterns.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    @st.cache_data
+    def load_weather():
+        return pd.read_sql(
+            "SELECT region, month, year, pm25, temp_mean, blh_mean, wind_mean, "
+            "precip_sum, pressure_mean FROM pm25_with_weather_ext",
+            get_engine(),
+        )
+
+    df_w = load_weather()
+
+    # ---- Section 1: Seasonal weather patterns ----
+    with st.expander("Seasonal weather patterns", expanded=True):
+        seasonal_weather = df_w.groupby("month")[
+            ["temp_mean", "blh_mean", "wind_mean", "precip_sum"]
+        ].mean().round(2)
+
+        col1, col2 = st.columns(2)
+
+        def mini_line(container, col_name, title, color, ylabel):
+            with container:
+                fig = go.Figure()
+                fig.add_trace(go.Scatter(
+                    x=seasonal_weather.index,
+                    y=seasonal_weather[col_name].values,
+                    mode="lines+markers",
+                    line=dict(color=color, width=2.5),
+                    marker=dict(size=8),
+                ))
+                fig.update_layout(
+                    title=dict(text=title, font=dict(size=13)),
+                    height=260,
+                    margin=dict(l=0, r=20, t=40, b=10),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    font={"color": "#ffffff"},
+                )
+                fig.update_xaxes(dtick=1, gridcolor="rgba(255,255,255,0.08)")
+                fig.update_yaxes(title=ylabel,
+                                 gridcolor="rgba(255,255,255,0.08)")
+                st.plotly_chart(fig, use_container_width=True)
+
+        mini_line(col1, "temp_mean", "Temperature by month", "#d62728", "°C")
+        mini_line(col1, "wind_mean", "Wind speed by month", "#17becf", "m/s")
+        mini_line(col2, "blh_mean", "Boundary layer height by month", "#2ca02c", "m")
+        mini_line(col2, "precip_sum", "Precipitation by month", "#9467bd", "mm")
+
+        st.markdown("""
+<div class="phys-note">
+Temperature peaks in July (20.6 °C), troughs in January (3.3 °C). Boundary layer
+height follows the same shape — peaks at 676 m in July, drops to 427 m in December.
+Precipitation and wind peak in winter.<br><br>
+<b>Notice:</b> PM2.5 peaks in winter — exactly when temperature and BLH are at
+their lowest. That's not coincidence — it's physics.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 2: BLH decile analysis ----
+    with st.expander("Boundary layer height — the physical mechanism", expanded=False):
+        df_blh = df_w.dropna(subset=["blh_mean", "pm25"]).copy()
+        df_blh["blh_bin"] = pd.qcut(df_blh["blh_mean"], q=10,
+                                    duplicates="drop", labels=False)
+
+        blh_analysis = (df_blh.groupby("blh_bin")["pm25"]
+                        .agg(["count", "mean"]).reset_index())
+        blh_analysis.columns = ["Decile", "n", "PM2.5"]
+        blh_analysis["PM2.5"] = blh_analysis["PM2.5"].round(2)
+        blh_analysis["Decile"] = blh_analysis["Decile"] + 1  # 1-indexed
+
+        fig = px.bar(blh_analysis, x="Decile", y="PM2.5",
+                     text="PM2.5", height=380,
+                     color="PM2.5",
+                     color_continuous_scale="RdYlGn_r")
+        fig.update_traces(
+            texttemplate="%{text:.1f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.update_layout(
+            showlegend=False,
+            coloraxis_showscale=False,
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(
+            title="BLH decile (1 = shallowest 10%, 10 = deepest 10%)",
+            gridcolor="rgba(255,255,255,0.08)",
+        )
+        fig.update_yaxes(title="Mean PM2.5 (µg/m³)",
+                         range=[0, blh_analysis["PM2.5"].max() * 1.2],
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        shallow = blh_analysis.iloc[0]["PM2.5"]
+        deep = blh_analysis.iloc[-1]["PM2.5"]
+        ratio = shallow / deep
+
+        st.markdown(f"""
+<div class="phys-note">
+<b>PM2.5 nearly doubles as the boundary layer collapses.</b> In the shallowest
+10% of cases, mean PM2.5 is <b>{shallow:.2f} µg/m³</b>. In the deepest 10%,
+it drops to <b>{deep:.2f} µg/m³</b> — a {ratio:.1f}× gap.<br><br>
+The relationship is <b>monotonic</b> — every decile is lower than the one before.
+This is the clearest single weather finding in the project. Shallow mixing layers
+trap pollution near the surface; deep mixing layers disperse it.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 3: Regional BLH profiles ----
+    with st.expander("Regional boundary layer profiles", expanded=False):
+        regional_blh = (df_w.dropna(subset=["blh_mean"])
+                        .groupby("region")["blh_mean"]
+                        .mean().round(1).sort_values().reset_index())
+        regional_blh.columns = ["Region", "BLH"]
+
+        fig = px.bar(regional_blh, x="BLH", y="Region", orientation="h",
+                     text="BLH", height=380,
+                     color="Region", color_discrete_map=region_colors)
+        fig.update_traces(
+            texttemplate="%{text:.0f}",
+            textposition="outside",
+            cliponaxis=False,
+        )
+        fig.update_layout(
+            showlegend=False,
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="Mean boundary layer height (m)",
+                         range=[0, regional_blh["BLH"].max() * 1.15],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="phys-note">
+<b>Western Europe</b> has the highest boundary layer height — flat, maritime
+terrain disperses pollution easily. <b>Southern Europe and the Western Balkans</b>
+sit at the bottom — mountain topography traps pollution near the surface.<br><br>
+The Western Balkans' 483 m combines with its coal-dependent heating to produce
+Europe's worst air quality. Two factors compound: high emissions <i>and</i> low mixing.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 4: Weather–PM2.5 correlations ----
+    with st.expander("Weather correlations with PM2.5", expanded=False):
+        weather_vars = ["temp_mean", "blh_mean", "precip_sum", "wind_mean", "pressure_mean"]
+        rows = []
+        for col in weather_vars:
+            sub = df_w[["pm25", col]].dropna()
+            rho, p = stats.spearmanr(sub["pm25"], sub[col])
+            rows.append({
+                "Variable": col.replace("_mean", "").replace("_sum", ""),
+                "Spearman ρ": round(rho, 3),
+                "p-value": f"{p:.1e}",
+            })
+
+        corr_df = pd.DataFrame(rows).sort_values("Spearman ρ")
+
+        fig = px.bar(corr_df, x="Spearman ρ", y="Variable", orientation="h",
+                     text="Spearman ρ", height=320,
+                     color="Spearman ρ",
+                     color_continuous_scale="RdBu",
+                     range_color=[-0.4, 0.4])
+        fig.update_traces(
+            texttemplate="%{text:.3f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.add_vline(x=0, line_color="rgba(255,255,255,0.3)", line_width=1)
+        fig.update_layout(
+            showlegend=False,
+            coloraxis_showscale=False,
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="Spearman ρ (negative = higher value → lower PM2.5)",
+                         range=[-0.45, 0.15],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="phys-note">
+<b>Temperature</b> (−0.32) is the strongest weather signal — cold days drive both
+heating demand and shallower mixing layers. <b>BLH</b> (−0.30) is close behind.
+<b>Precipitation</b> removes particles (−0.22). <b>Wind</b> is weak (−0.07) — the
+ERA5 grid average smooths out local turbulence. <b>Pressure</b> is essentially flat (+0.02).<br><br>
+All correlations are statistically significant (n = 82,754), but with a sample
+this large even tiny effects reach significance. The <b>magnitude</b> of ρ is the
+reliable guide.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 5: The complete causal chain ----
+    with st.expander("The Western Balkans — the complete causal chain", expanded=False):
+        st.markdown("""
+<div class="causal-chain">
+<b>1. Cold winter</b> → high heating demand<br>
+&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+<b>2. Coal combustion</b> emits SO₂ and fine PM2.5<br>
+&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+<b>3. Shallow boundary layer</b> (483 m avg) traps pollution near the surface<br>
+&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+<b>4. Mountain topography</b> further reduces atmospheric mixing<br>
+&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+<b>Result: Europe's worst air quality.</b> January PM2.5 reaches 52 µg/m³ in Bosnia — over 10× the WHO guideline.<br><br>
+This chain explains why the Western Balkans is not just "another polluted region."
+Three independent factors align in the same direction — high emissions, low mixing,
+and cold-season heating peaks. Each one alone would be manageable. Together they compound.
+</div>
+""", unsafe_allow_html=True)
+
+def tab_model(df_full):
+    import pandas as pd
+    import plotly.graph_objects as go
+
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .model-note {
+        font-size: 0.88rem;
+        color: #c0c0c0;
+        line-height: 1.7;
+        margin-top: 14px;
+    }
+    .model-note b { color: #ffffff; }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>The Model</h1>
+    <p class="subtitle">Performance, drivers, ablation, and the seven experiments behind the final design.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 1: Model comparison ----
+    with st.expander("Model comparison", expanded=True):
+        model_df = pd.DataFrame([
+            {"Model": "Linear Regression (log)", "R²": 0.531, "RMSE": 4.692, "MAE": 2.824},
+            {"Model": "Random Forest",           "R²": 0.644, "RMSE": 4.090, "MAE": 2.581},
+            {"Model": "XGBoost (default)",       "R²": 0.694, "RMSE": 3.790, "MAE": 2.397},
+            {"Model": "XGBoost (tuned)",         "R²": 0.710, "RMSE": 3.691, "MAE": 2.331},
+        ])
+
+        col1, col2 = st.columns([1, 1])
+
+        with col1:
+            fig = px.bar(model_df, x="Model", y="R²", text="R²",
+                         height=340,
+                         color="R²",
+                         color_continuous_scale=["#9467bd", "#1f77b4", "#17becf", "#2ca02c"])
+            fig.update_traces(
+                texttemplate="%{text:.3f}",
+                textposition="outside",
+                cliponaxis=False,
+                marker_line_width=0,
+            )
+            fig.update_layout(
+                showlegend=False,
+                coloraxis_showscale=False,
+                margin=dict(l=0, r=20, t=10, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font={"color": "#ffffff"},
+            )
+            fig.update_xaxes(title="", tickangle=-25,
+                             gridcolor="rgba(255,255,255,0.08)")
+            fig.update_yaxes(title="Test R²", range=[0, 0.85],
+                             gridcolor="rgba(255,255,255,0.08)")
+            st.plotly_chart(fig, use_container_width=True)
+
+        with col2:
+            st.markdown("##### Metrics")
+            st.dataframe(
+                model_df.style.format({"R²": "{:.3f}", "RMSE": "{:.3f}", "MAE": "{:.3f}"}),
+                use_container_width=True, hide_index=True,
+            )
+
+        st.markdown("""
+<div class="model-note">
+<b>Temporal train/test split:</b> train 2015–2021, test 2022–2023 — model
+evaluated on years it never saw. <b>XGBoost (tuned)</b> wins on every metric.
+The Random Forest shows severe overfitting (train R² 0.977 vs test 0.644).
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 2: R² progression ----
+    with st.expander("R² progression across the project", expanded=False):
+        progression = pd.DataFrame([
+            {"Config": "2 regions, no weather",                    "R²": 0.210},
+            {"Config": "2 regions, with weather",                  "R²": 0.481},
+            {"Config": "5 regions (8 countries), with weather",    "R²": 0.596},
+            {"Config": "5 regions, with weather + BLH",            "R²": 0.632},
+            {"Config": "7 regions (12 countries), with weather + BLH", "R²": 0.628},
+            {"Config": "7 regions (14 countries), with weather + BLH", "R²": 0.645},
+            {"Config": "8 regions (22 countries), with weather + BLH", "R²": 0.710},
+        ])
+
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=progression["Config"],
+            y=progression["R²"],
+            mode="lines+markers+text",
+            line=dict(color="#17becf", width=3),
+            marker=dict(size=12, color="#17becf"),
+            text=[f"{v:.3f}" for v in progression["R²"]],
+            textposition="top center",
+            textfont=dict(color="#ffffff", size=11),
+            hovertemplate="%{x}<br>R² = %{y:.3f}<extra></extra>",
+        ))
+        fig.update_layout(
+            height=420,
+            margin=dict(l=0, r=20, t=30, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="", tickangle=-25,
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="Test R²", range=[0, 0.85],
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="model-note">
+Three contributors drove the jump from 0.21 to 0.71:<br>
+&nbsp;&nbsp;• <b>ERA5 weather features:</b> +0.27 R²<br>
+&nbsp;&nbsp;• <b>Boundary layer height:</b> +0.04 R²<br>
+&nbsp;&nbsp;• <b>Extended country coverage:</b> +0.08 R² (cumulative — the largest single jump came from adding the Western Balkans)<br><br>
+The 8-region expansion gave the model the extreme high-pollution regime it
+needed to learn. R² jumped from 0.645 to 0.710.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 3: Feature importance ----
+    with st.expander("Feature importance (top 10)", expanded=False):
+        imp = pd.DataFrame([
+            {"Feature": "region_Nordics",         "Importance": 0.148},
+            {"Feature": "region_Western Balkans", "Importance": 0.123},
+            {"Feature": "region_Iberia",          "Importance": 0.106},
+            {"Feature": "longitude",              "Importance": 0.058},
+            {"Feature": "region_Eastern Europe",  "Importance": 0.057},
+            {"Feature": "blh_mean",               "Importance": 0.048},
+            {"Feature": "temp_mean",              "Importance": 0.043},
+            {"Feature": "region_Southern Europe", "Importance": 0.041},
+            {"Feature": "latitude",               "Importance": 0.039},
+            {"Feature": "region_Southeastern Europe", "Importance": 0.039},
+        ]).sort_values("Importance")
+
+        fig = px.bar(imp, x="Importance", y="Feature", orientation="h",
+                     text="Importance", height=420,
+                     color="Importance",
+                     color_continuous_scale="Viridis")
+        fig.update_traces(
+            texttemplate="%{text:.3f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.update_layout(
+            showlegend=False,
+            coloraxis_showscale=False,
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="Feature importance",
+                         range=[0, 0.18],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="model-note">
+<b>Regional anchors dominate.</b> Nordics, Western Balkans, and Iberia together
+account for ~38% of importance. <b>Longitude</b> at 0.058 shows the model has
+also learned the continuous east–west gradient. <b>Boundary layer height</b> enters
+the top 6 — the physics is in the model.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 4: SHAP summary ----
+    with st.expander("SHAP analysis — what the model actually learned", expanded=False):
+        shap_data = pd.DataFrame([
+            {"Feature": "longitude",     "SHAP": 2.27},
+            {"Feature": "year",          "SHAP": 1.46},
+            {"Feature": "blh_mean",      "SHAP": 1.33},
+            {"Feature": "latitude",      "SHAP": 1.05},
+            {"Feature": "temp_mean",     "SHAP": 0.91},
+            {"Feature": "month_cos",     "SHAP": 0.68},
+            {"Feature": "pressure_mean", "SHAP": 0.67},
+            {"Feature": "month_sin",     "SHAP": 0.61},
+            {"Feature": "dewpoint_mean", "SHAP": 0.61},
+            {"Feature": "precip_sum",    "SHAP": 0.53},
+        ]).sort_values("SHAP")
+
+        fig = px.bar(shap_data, x="SHAP", y="Feature", orientation="h",
+                     text="SHAP", height=380,
+                     color="SHAP",
+                     color_continuous_scale="Plasma")
+        fig.update_traces(
+            texttemplate="%{text:.2f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.update_layout(
+            showlegend=False,
+            coloraxis_showscale=False,
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="Mean |SHAP| (standardized units)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="model-note">
+<b>Geography dominates as a continuous gradient</b>, not as discrete region
+labels. <b>Longitude</b> is the top signal, <b>latitude</b> fourth.
+<b>BLH</b> enters at #3 — three independent analyses (gain-based, per-region,
+SHAP) all agree that boundary layer height matters.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 5: Region ablation ----
+    with st.expander("Region ablation — is the model predictive?", expanded=False):
+        ablation = pd.DataFrame([
+            {"Variant": "Production\n(14 features, region included)", "R²": 0.7098, "color": "#17becf"},
+            {"Variant": "No region\n(13 features, coords kept)",       "R²": 0.7072, "color": "#17becf"},
+            {"Variant": "No region, no coords\n(11 features)",         "R²": 0.3848, "color": "#d62728"},
+        ])
+
+        fig = px.bar(ablation, x="Variant", y="R²", text="R²",
+                     height=380,
+                     color="Variant",
+                     color_discrete_map={
+                         "Production\n(14 features, region included)": "#17becf",
+                         "No region\n(13 features, coords kept)":      "#17becf",
+                         "No region, no coords\n(11 features)":        "#d62728",
+                     })
+        fig.update_traces(
+            texttemplate="%{text:.4f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.update_layout(
+            showlegend=False,
+            margin=dict(l=0, r=20, t=40, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+        )
+        fig.update_xaxes(title="", gridcolor="rgba(255,255,255,0.05)")
+        fig.update_yaxes(title="Test R²", range=[0, 0.85],
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="model-note">
+<b>The reviewer concern:</b> "the model uses region as a feature — doesn't that
+make it descriptive, not predictive?"<br><br>
+<b>Result:</b> Removing region while keeping coordinates changes R² by
+<b>0.003 — noise</b>. Removing coordinates as well collapses it by <b>0.325</b>.<br><br>
+The model learns <b>continuous geographic structure</b>, not regional averages.
+Region and coordinates are interchangeable — both encode the same underlying
+information. It is genuinely predictive for a known location.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 6: Seasonal R² breakdown ----
+    with st.expander("Seasonal performance breakdown", expanded=False):
+        seasonal_df = pd.DataFrame([
+            {"Season": "Winter (Dec–Feb)", "R²": 0.726, "RMSE": 4.98, "Bias":  0.47, "n": 282},
+            {"Season": "Spring (Mar–May)", "R²": 0.662, "RMSE": 3.55, "Bias": -0.22, "n": 89},
+            {"Season": "Summer (Jun–Aug)", "R²": 0.500, "RMSE": 2.23, "Bias":  0.44, "n": 0},
+            {"Season": "Autumn (Sep–Nov)", "R²": 0.629, "RMSE": 3.45, "Bias":  1.18, "n": 67},
+        ])
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            fig = px.bar(seasonal_df, x="Season", y="R²", text="R²",
+                         height=340,
+                         color="R²",
+                         color_continuous_scale=["#d62728", "#ffc107", "#2ca02c"])
+            fig.update_traces(
+                texttemplate="%{text:.3f}",
+                textposition="outside",
+                cliponaxis=False,
+                marker_line_width=0,
+            )
+            fig.update_layout(
+                showlegend=False,
+                coloraxis_showscale=False,
+                margin=dict(l=0, r=20, t=10, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font={"color": "#ffffff"},
+            )
+            fig.update_xaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+            fig.update_yaxes(title="R²", range=[0, 0.85],
+                             gridcolor="rgba(255,255,255,0.08)")
+            st.plotly_chart(fig, use_container_width=True)
+
+        with col2:
+            fig = px.bar(seasonal_df, x="Season", y="RMSE", text="RMSE",
+                         height=340,
+                         color="RMSE",
+                         color_continuous_scale=["#2ca02c", "#ffc107", "#d62728"])
+            fig.update_traces(
+                texttemplate="%{text:.2f}",
+                textposition="outside",
+                cliponaxis=False,
+                marker_line_width=0,
+            )
+            fig.update_layout(
+                showlegend=False,
+                coloraxis_showscale=False,
+                margin=dict(l=0, r=20, t=10, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font={"color": "#ffffff"},
+            )
+            fig.update_xaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+            fig.update_yaxes(title="RMSE (µg/m³)", range=[0, 6],
+                             gridcolor="rgba(255,255,255,0.08)")
+            st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="model-note">
+<b>Summer has the LOWEST R² but the LOWEST RMSE.</b> R² is low because summer
+variance is low — not because the model is bad. The model is accurate everywhere;
+R² is only meaningful where pollution varies.<br><br>
+<b>Extreme-value bias concentrates in the cold months:</b> winter bias −5.62,
+spring −6.87. January and March dominate — cold snaps interacting with heating
+season, the seasonal structure that monthly features can't fully capture.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 7: Experiment journey ----
+    with st.expander("The seven experiments", expanded=False):
+        experiments = pd.DataFrame([
+            {"#": 1, "Experiment": "Boundary layer height (BLH)",       "Verdict": "✅ Adopted",         "Result": "R² 0.596 → 0.632"},
+            {"#": 2, "Experiment": "Extended country coverage",          "Verdict": "✅ Adopted",         "Result": "R² → 0.710, extreme bias halved"},
+            {"#": 3, "Experiment": "Per-region models",                  "Verdict": "⚠️ Insight only",   "Result": "Weighted R² 0.618 (worse than global)"},
+            {"#": 4, "Experiment": "SHAP analysis",                      "Verdict": "⚠️ Insight only",   "Result": "Confirmed physics (longitude, year, BLH)"},
+            {"#": 5, "Experiment": "Region ablation",                    "Verdict": "✅ Diagnostic",     "Result": "ΔR² = 0.003 — model is predictive"},
+            {"#": 6, "Experiment": "Extreme-value remedies",             "Verdict": "❌ Not adopted",     "Result": "Quantile + log-target both failed"},
+            {"#": 7, "Experiment": "Hourly features",                    "Verdict": "❌ Rejected",        "Result": "Leakage in same-month variant"},
+        ])
+
+        st.dataframe(
+            experiments[["#", "Experiment", "Verdict", "Result"]],
+            use_container_width=True, hide_index=True,
+        )
+
+        st.markdown("""
+<div class="model-note">
+<b>Two adopted</b> (BLH, extended countries), <b>two rejected</b> (extreme-value
+remedies, hourly features), <b>three diagnostics/insights</b> (per-region, SHAP,
+ablation).<br><br>
+The rejected experiments matter as much as the adopted ones — they document
+what <i>doesn't</i> work and why. Experiment 7 is a good example: same-month
+hourly features gave R² = 0.924, which was <b>leakage</b>, not success. The
+lagged version was honest but made extremes worse.
+</div>
+""", unsafe_allow_html=True)
+
+def tab_methods(df_full):
+    import pandas as pd
+    import numpy as np
+    from scipy import stats
+    import plotly.graph_objects as go
+
+    st.markdown("""
+<style>
+    .tab-header {
+        margin: 0 0 24px 0;
+    }
+    .tab-header .accent {
+        width: 60px;
+        height: 4px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #2ca02c, #ffc107, #ff7f0e, #d62728);
+        margin-bottom: 22px;
+    }
+    .tab-header h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 10px 0;
+        line-height: 1.1;
+    }
+    .tab-header .subtitle {
+        font-size: 1rem;
+        color: #c0c0c0;
+        margin: 0;
+        font-weight: 400;
+    }
+    .method-note {
+        font-size: 0.88rem;
+        color: #c0c0c0;
+        line-height: 1.7;
+        margin-top: 14px;
+    }
+    .method-note b { color: #ffffff; }
+    .code-line {
+        font-family: 'SF Mono', 'Consolas', monospace;
+        font-size: 0.82rem;
+        color: #17becf;
+        background: rgba(255, 255, 255, 0.04);
+        padding: 2px 6px;
+        border-radius: 3px;
+    }
+</style>
+<div class="tab-header">
+    <div class="accent"></div>
+    <h1>Methods</h1>
+    <p class="subtitle">The statistical foundations — distribution, correlations, composition, and the SQL evidence.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 1: Univariate distribution ----
+    with st.expander("Distribution of PM2.5", expanded=True):
+        pm = df_full["pm25"].dropna()
+
+        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("Mean", f"{pm.mean():.2f} µg/m³")
+        col2.metric("Median", f"{pm.median():.2f} µg/m³")
+        col3.metric("Std Dev", f"{pm.std():.2f}")
+        col4.metric("Skewness", f"{pm.skew():.2f}")
+
+        # Histogram (clipped for visibility)
+        clipped = pm.clip(upper=50)
+        fig = go.Figure()
+        fig.add_trace(go.Histogram(
+            x=clipped, nbinsx=60,
+            marker=dict(color="#17becf", line=dict(color="rgba(0,0,0,0.3)", width=0.5)),
+            name="PM2.5",
+        ))
+        fig.add_vline(x=pm.mean(), line_dash="dash", line_color="#ffc107",
+                      annotation_text=f"Mean {pm.mean():.2f}",
+                      annotation_position="top right",
+                      annotation_font_color="#ffc107", annotation_font_size=11)
+        fig.add_vline(x=pm.median(), line_dash="dash", line_color="#ff7f0e",
+                      annotation_text=f"Median {pm.median():.2f}",
+                      annotation_position="top left",
+                      annotation_font_color="#ff7f0e", annotation_font_size=11)
+        fig.update_layout(
+            height=380,
+            margin=dict(l=0, r=20, t=40, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            showlegend=False,
+        )
+        fig.update_xaxes(title="PM2.5 (µg/m³) — clipped at 50 for visibility",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="Frequency",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        # Shapiro-Wilk on a sample
+        sample = pm.sample(min(5000, len(pm)), random_state=42)
+        w_stat, p_val = stats.shapiro(sample)
+
+        st.markdown(f"""
+<div class="method-note">
+<b>Distribution:</b> extremely right-skewed (skewness = {pm.skew():.2f},
+kurtosis = {pm.kurtosis():.2f}). Mean exceeds median — the signature of a
+long right tail.<br>
+<b>Range:</b> {pm.min():.2f} to {pm.max():.2f} µg/m³. The max is roughly
+{pm.max()/pm.median():.0f}× the median.<br>
+<b>Shapiro-Wilk</b> (n = {len(sample):,}): W = {w_stat:.4f}, p = {p_val:.1e}.
+PM2.5 is <b>not normally distributed</b> — this is why we use non-parametric
+tests throughout (<span class="code-line">Kruskal-Wallis</span>,
+<span class="code-line">Spearman</span>).<br><br>
+<b>Decision:</b> we deliberately did <i>not</i> log-transform the target. The
+skew comes from real pollution episodes (Bosnian winter coal events reaching
+150+ µg/m³) — not from a measurement artifact. Log-transforming would compress
+the extremes that are the most policy-relevant part of the signal.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 2: Spearman correlation matrix ----
+    with st.expander("Spearman correlation matrix", expanded=False):
+        numeric_cols = ["pm25", "pm10", "no2", "o3", "year", "month", "latitude", "longitude"]
+        available = [c for c in numeric_cols if c in df_full.columns]
+
+        if len(available) < 2:
+            st.info("Not enough numeric columns available in df_full.")
+        else:
+            corr_df = df_full[available].dropna()
+            spearman_corr = corr_df.corr(method="spearman")
+
+            fig = px.imshow(spearman_corr, text_auto=".2f",
+                            color_continuous_scale="RdBu_r",
+                            color_continuous_midpoint=0.0,
+                            zmin=-1, zmax=1,
+                            aspect="auto", height=520)
+            fig.update_layout(
+                margin=dict(l=0, r=20, t=10, b=0),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font={"color": "#ffffff"},
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+            # Correlations with PM2.5
+            if "pm25" in available and "pm10" in available:
+                st.markdown("##### Correlations with PM2.5")
+                rows = []
+                for col in available:
+                    if col == "pm25":
+                        continue
+                    sub = df_full[["pm25", col]].dropna()
+                    rho, p = stats.spearmanr(sub["pm25"], sub[col])
+                    rows.append({
+                        "Variable": col,
+                        "Spearman ρ": round(rho, 3),
+                        "p-value": f"{p:.1e}",
+                    })
+                corr_table = pd.DataFrame(rows).sort_values("Spearman ρ", ascending=False)
+                st.dataframe(corr_table, use_container_width=True, hide_index=True)
+
+        st.markdown("""
+<div class="method-note">
+<b>PM10 (ρ = 0.81)</b> is the strongest correlate — same source. <b>NO₂ (0.57)</b>
+shows the traffic signal. <b>Longitude (0.38)</b> beats <b>latitude (0.04)</b> —
+the pollution gradient runs east–west, not north–south.<br><br>
+<b>All correlations are statistically significant</b> (n = 82,754), but with a
+sample this large, even negligible effects reach p &lt; 0.001. Latitude reaches
+p = 7×10⁻¹⁸ despite ρ = 0.04. <b>The magnitude of ρ is the reliable guide.</b><br><br>
+<b>Modeling decision:</b> PM10, NO₂, and O₃ are excluded from ML features —
+they're co-measured pollutants at the same stations. Including them would leak
+the target.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 3: Station-type composition ----
+    with st.expander("Station-type composition (chi-square test)", expanded=False):
+        contingency = pd.crosstab(df_full["region"], df_full["station_type"])
+        chi2, p, dof, expected = stats.chi2_contingency(contingency)
+        n = contingency.values.sum()
+        cramers_v = np.sqrt(chi2 / (n * (min(contingency.shape) - 1)))
+
+        # Percentage table
+        pct = (contingency.div(contingency.sum(axis=1), axis=0) * 100).round(1)
+
+        st.markdown("##### Composition per region (%)")
+        st.dataframe(pct, use_container_width=True)
+
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Chi-square", f"{chi2:,.0f}")
+        col2.metric("Degrees of freedom", dof)
+        col3.metric("Cramér's V", f"{cramers_v:.3f}")
+
+        # Stacked bar
+        pct_long = pct.reset_index().melt(
+            id_vars="region", var_name="Station Type", value_name="Percent"
+        )
+        fig = px.bar(pct_long, x="Percent", y="region", color="Station Type",
+                     orientation="h", height=400,
+                     color_discrete_map={
+                         "background": "#888888",
+                         "industrial": "#ff7f0e",
+                         "traffic":    "#17becf",
+                     })
+        fig.update_layout(
+            barmode="stack",
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=11)),
+        )
+        fig.update_xaxes(title="Percent of stations",
+                         range=[0, 100],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown(f"""
+<div class="method-note">
+<b>Chi-square = {chi2:,.0f}, p &lt; 0.001, Cramér's V = {cramers_v:.3f}</b>
+(small-medium effect). The regions have meaningfully different station-type
+compositions.<br><br>
+<b>Eastern Europe</b> is 86% background, only 2% industrial. <b>Nordics</b> is
+66% traffic-dominated. <b>Iberia</b> has the most industrial stations (27%).<br><br>
+<b>Why this matters:</b> regional averages are partly shaped by which stations
+exist there. This is documented as a data limitation — not corrected for, but
+disclosed.
+</div>
+""", unsafe_allow_html=True)
+
+        # ---- Section 4: SQL window-function findings ----
+    with st.expander("SQL window-function findings", expanded=False):
+        st.markdown("""
+Four window-function queries (`sql/11_window_functions.sql`) run directly against
+MySQL. The visuals below reproduce the three key findings — year-over-year
+improvement, rolling 3-month averages, and station ranking within region.
+""")
+
+        # ---- Chart 1: Year-over-year trend per region ----
+        st.markdown("##### Year-over-year improvement (per region)")
+        yearly = (df_full.groupby(["region", "year"])["pm25"]
+                  .mean().round(2).reset_index())
+        yearly.columns = ["Region", "Year", "PM2.5"]
+
+        fig = px.line(yearly, x="Year", y="PM2.5", color="Region",
+                      markers=True, color_discrete_map=region_colors,
+                      height=400)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=10)),
+        )
+        fig.update_xaxes(dtick=1, title="Year",
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="Mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="method-note">
+<b>Ranked by total decline 2015 → 2023:</b> the steepest reductions are in
+the Western Balkans and Eastern Europe — the highest-emitting regions. The
+Nordics started clean and stayed clean. Continental trend is downward across
+all eight regions.
+</div>
+""", unsafe_allow_html=True)
+
+        # ---- Chart 2: Rolling 3-month average ----
+        st.markdown("##### Rolling 3-month average (3 key regions)")
+        # Smooth monthly series per region
+        monthly = (df_full.groupby(["region", "year", "month"])["pm25"]
+                   .mean().reset_index())
+        monthly["date_idx"] = monthly["year"] * 12 + monthly["month"]
+        monthly = monthly.sort_values(["region", "date_idx"])
+
+        # Rolling mean of 3, per region
+        monthly["rolling3"] = (monthly.groupby("region")["pm25"]
+                               .transform(lambda s: s.rolling(3, min_periods=1).mean()))
+
+        focus_regions = ["Western Balkans", "Central Europe", "Nordics"]
+        monthly_focus = monthly[monthly["region"].isin(focus_regions)].copy()
+
+        fig = px.line(monthly_focus, x="date_idx", y="rolling3",
+                      color="region", color_discrete_map=region_colors,
+                      height=400)
+        fig.update_layout(
+            margin=dict(l=0, r=20, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            legend=dict(orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="center", x=0.5,
+                        bgcolor="rgba(0,0,0,0)", font=dict(size=11)),
+        )
+        fig.update_xaxes(title="Year",
+                         tickmode="array",
+                         tickvals=[2015*12+1, 2016*12+1, 2017*12+1, 2018*12+1,
+                                   2019*12+1, 2020*12+1, 2021*12+1, 2022*12+1,
+                                   2023*12+1],
+                         ticktext=["2015","2016","2017","2018","2019","2020",
+                                   "2021","2022","2023"],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="Rolling 3-month mean PM2.5 (µg/m³)",
+                         gridcolor="rgba(255,255,255,0.08)")
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="method-note">
+The rolling average smooths month-to-month noise and reveals the
+<b>trend + seasonal structure</b> in the same curve. The Western Balkans'
+large swings reflect winter coal-heating peaks; Central Europe shows a
+steady downward drift; the Nordics are almost flat.
+</div>
+""", unsafe_allow_html=True)
+
+        # ---- Chart 3: Top stations per region ----
+        st.markdown("##### Highest-polluting stations within each region")
+        station_means = (df_full.groupby(["region", "station_id"])["pm25"]
+                         .mean().round(1).reset_index())
+        station_means.columns = ["Region", "Station", "PM2.5"]
+
+        top_per_region = (station_means.sort_values("PM2.5", ascending=False)
+                          .groupby("Region").head(3).reset_index(drop=True))
+
+        fig = px.bar(
+            top_per_region.sort_values("PM2.5", ascending=True),
+            x="PM2.5", y="Station", orientation="h",
+            color="Region", color_discrete_map=region_colors,
+            height=620, text="PM2.5",
+        )
+        fig.update_traces(
+            texttemplate="%{text:.1f}",
+            textposition="outside",
+            cliponaxis=False,
+            marker_line_width=0,
+        )
+        fig.update_layout(
+            margin=dict(l=0, r=60, t=10, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#ffffff"},
+            showlegend=False,
+        )
+        fig.update_xaxes(title="Mean PM2.5 (µg/m³)",
+                         range=[0, top_per_region["PM2.5"].max() * 1.18],
+                         gridcolor="rgba(255,255,255,0.08)")
+        fig.update_yaxes(title="", gridcolor="rgba(255,255,255,0.08)",
+                         tickfont=dict(size=10))
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.markdown("""
+<div class="method-note">
+The window function <span class="code-line">RANK() OVER (PARTITION BY region
+ORDER BY avg_pm25 DESC)</span> surfaces the worst stations in each region.
+The Western Balkans' top stations sit above 60 µg/m³ — <b>12× the WHO guideline</b>.
+Not one region's worst station is below the threshold.
+</div>
+""", unsafe_allow_html=True)
+
+    # ---- Section 5: Data quality and filtering ----
+    with st.expander("Data quality and filtering", expanded=False):
+        st.markdown("""
+<div class="method-note">
+<b>Source:</b> EEA Air Quality (Zenodo, v3) + ERA5 reanalysis (Copernicus CDS).<br>
+<b>Coverage filter:</b> stations required ≥ 75% monthly data coverage for PM2.5
+— standard for a valid annual mean.<br>
+<b>Geographic filter:</b> mainland Europe, latitude 35–72°N, longitude −10 to 46°E.<br>
+<b>Countries:</b> 22 focus countries — the analysis excludes eastern Europe
+beyond Poland and Romania, and Africa/Middle East stations in the EEA dataset.<br><br>
+<b>Known gaps:</b><br>
+&nbsp;&nbsp;• Turkey: no 2023 data (not yet published to EEA).<br>
+&nbsp;&nbsp;• UK: 2020–2021 missing (post-Brexit EEA reporting gap).
+Belgium and the Netherlands fill the Western Europe trend line.<br>
+&nbsp;&nbsp;• Small regions: Western Balkans has 52 stations total.
+Bosnia specifically has 16 — noisier regional averages.<br><br>
+<b>Not imputed:</b> gaps are documented, not filled. This is intentional —
+imputing would hide uncertainty the audience should see.
+</div>
+""", unsafe_allow_html=True)
 
 def explorer_mode():
     if st.button("← Back to Presentation"):
@@ -1932,119 +3858,30 @@ def explorer_mode():
 
     st.markdown("---")
 
-    # Seasonal
-    st.subheader("Seasonal Pattern by Region")
-    seasonal = df.groupby(["region", "month"])["pm25"].mean().reset_index()
-    seasonal.columns = ["Region", "Month", "PM2.5"]
-    fig = px.line(seasonal, x="Month", y="PM2.5", color="Region",
-                  markers=True, color_discrete_map=region_colors, height=400)
-    fig.update_xaxes(dtick=1)
-    st.plotly_chart(fig, width="stretch")
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+        "PREDICTION", "WHERE", "WHEN", "CHEMISTRY", "PHYSICS", "MODEL", "METHODS"
+    ])
 
-    # Map
-    st.subheader("Monitoring Station Network")
-    station_avg = (df.groupby(["station_id", "region", "latitude", "longitude"])
-        .agg(avg_pm25=("pm25", "mean")).reset_index())
-    fig_map = px.scatter_map(
-        station_avg, lat="latitude", lon="longitude",
-        color="avg_pm25", size="avg_pm25",
-        color_continuous_scale="RdYlGn_r", size_max=12,
-        zoom=3, center={"lat": 50, "lon": 12},
-        map_style="carto-positron", height=550,
-    )
-    fig_map.update_coloraxes(cmin=5, cmax=22)
-    st.plotly_chart(fig_map, width="stretch")
+    with tab1:
+        tab_prediction()
 
-    # Trend
-    st.subheader("How PM2.5 Has Changed Over Time")
-    yearly = df.groupby(["region", "year"])["pm25"].mean().reset_index()
-    yearly.columns = ["Region", "Year", "PM2.5"]
-    fig = px.line(yearly, x="Year", y="PM2.5", color="Region",
-                  markers=True, color_discrete_map=region_colors, height=400)
-    fig.update_xaxes(dtick=1)
-    st.plotly_chart(fig, width="stretch")
+    with tab2:
+        tab_where(df, df_full)
 
-    # Station type
-    st.subheader("Sources: Traffic, Industry, Background")
-    stype = df.groupby(["region", "station_type"])["pm25"].mean().reset_index()
-    stype.columns = ["Region", "Station Type", "PM2.5"]
-    fig = px.bar(stype, x="Station Type", y="PM2.5", color="Region",
-                 barmode="group", color_discrete_map=region_colors, height=450)
-    st.plotly_chart(fig, width="stretch")
+    with tab3:
+        tab_when(df, df_full)
 
-    # Model results
-    st.markdown("---")
-    st.subheader("Predicting PM2.5 with Machine Learning")
-    col_a, col_b = st.columns(2)
-    with col_a:
-        model_df = pd.DataFrame([
-            {"Model": "Linear Regression", "R²": 0.531},
-            {"Model": "Random Forest",     "R²": 0.644},
-            {"Model": "XGBoost",           "R²": 0.694},
-            {"Model": "XGBoost (tuned)",   "R²": 0.710},
-        ])
-        fig = px.bar(model_df, x="Model", y="R²", text_auto=".3f",
-                     title="Test R² by model")
-        fig.update_traces(marker_color="steelblue")
-        fig.update_xaxes(tickangle=-30)
-        st.plotly_chart(fig, width="stretch")
-    with col_b:
-        imp = pd.DataFrame([
-            {"Feature": "region_Nordics",         "Importance": 0.148},
-            {"Feature": "region_Western Balkans", "Importance": 0.123},
-            {"Feature": "region_Iberia",          "Importance": 0.106},
-            {"Feature": "longitude",              "Importance": 0.058},
-            {"Feature": "region_Eastern Europe",  "Importance": 0.057},
-        ])
-        fig = px.bar(imp.sort_values("Importance"), x="Importance",
-                     y="Feature", orientation="h", title="Top predictors")
-        fig.update_traces(marker_color="seagreen")
-        st.plotly_chart(fig, width="stretch")
+    with tab4:
+        tab_chemistry(df_full)
 
-    # Dust signature
-    st.markdown("---")
-    st.subheader("The Dust Fingerprint")
-    dust = (df_monthly
-        .dropna(subset=["pm10", "pm25"])
-        .assign(ratio=lambda x: x["pm10"] / x["pm25"].replace(0, float("nan")))
-        .groupby(["region", "month"], as_index=False)["ratio"].mean())
-    dust.columns = ["Region", "Month", "Ratio"]
-    fig = px.line(dust, x="Month", y="Ratio", color="Region",
-                  markers=True, color_discrete_map=region_colors, height=420)
-    fig.add_hline(y=2.0, line_dash="dash", line_color="gray",
-                  annotation_text="Dust threshold")
-    fig.update_xaxes(dtick=1)
-    st.plotly_chart(fig, width="stretch")
+    with tab5:
+        tab_physics(df_full)
 
-    # Multi-pollutant
-    st.markdown("---")
-    st.subheader("Multi-Pollutant Analysis")
+    with tab6:
+        tab_model(df_full)
 
-    df_mp = df_monthly[
-        (df_monthly["region"].isin(region_choice))
-        & (df_monthly["year"].between(year_range[0], year_range[1]))
-        & (df_monthly["station_type"].isin(stype_choice))
-        & (df_monthly["area_group"].isin(area_choice))
-    ].copy()
-
-    pollutants = ["pm25", "pm10", "no2", "o3", "so2"]
-    regional_poll = df_mp.groupby("region")[pollutants].mean()
-    eu_mean = df_mp[pollutants].mean()
-    normalized = (regional_poll / eu_mean).round(2)
-    fig = px.imshow(normalized, text_auto=".2f",
-                    color_continuous_scale="RdBu_r",
-                    color_continuous_midpoint=1.0, aspect="auto",
-                    title="Chemical fingerprints (ratio to EU average)")
-    st.plotly_chart(fig, width="stretch")
-
-    # City analysis
-    st.markdown("---")
-    st.subheader("City-Level Analysis")
-    fig = px.bar(city_summary.sort_values("mean"),
-                 x="mean", y="city", orientation="h", height=700)
-    fig.update_traces(marker_color="steelblue")
-    fig.add_vline(x=5, line_dash="dash", line_color="red")
-    st.plotly_chart(fig, width="stretch")
+    with tab7:
+        tab_methods(df_full)
 
 # ===========================================================================
 # ROUTER
@@ -2066,9 +3903,31 @@ if st.session_state.mode == "presentation":
         section.main > div.block-container,
         .main .block-container,
         .appview-container .block-container {
-            padding-left: 0 !important;
-            padding-right: 0 !important;
+            padding-left: 60px !important;
+            padding-right: 60px !important;
             max-width: 100% !important;
+        }
+        /* Fixed-position presentation nav on the right side */
+        .st-key-pres_nav {
+            position: fixed !important;
+            right: 20px !important;
+            bottom: 20px !important;
+            width: 100px !important;
+            padding: 12px 10px !important;
+            background: rgba(18, 22, 30, 0.9) !important;
+            border: 1px solid rgba(255, 255, 255, 0.10) !important;
+            border-radius: 10px !important;
+            z-index: 99999 !important;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        }
+        .st-key-pres_nav [data-testid="stHorizontalBlock"] {
+            gap: 6px !important;
+        }
+        .st-key-pres_nav button {
+            padding: 8px 0 !important;
+            font-size: 1.1rem !important;
+            min-height: 42px !important;
         }
     </style>
     """, unsafe_allow_html=True)
