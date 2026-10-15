@@ -1161,8 +1161,7 @@ def slide_07_when():
 
     st.markdown("""
 <div class="when-notes">
-<b>Extreme winter peaks:</b> Western Balkans (Jan 52), Turkey (Nov 31), Poland (Jan 31) — coal-driven, health-critical<br>
-<b>Moderate winter:</b> Central and Southern Europe — heating + traffic<br>
+<b>Extreme winter peaks:</b> Western Balkans (Jan 52), Southeastern Europe (Nov 31), Eastern Europe (Jan 31) — coal-driven, health-critical<br>
 <b>Flatter Mediterranean:</b> Iberia — summer dust signature<br>
 <b>Winter–spring plateau:</b> Western Europe — heating-independent baseline<br>
 <b>Low &amp; stable:</b> Nordics — 5–8 µg/m³ year-round
@@ -1820,6 +1819,12 @@ def slide_12_recommendations():
         color: #c0c0c0;
         font-size: 0.85rem;
     }
+    .rec-table td.timing {
+        color: #ffc107;
+        font-size: 0.85rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
     .decision-support {
         margin-top: 10px;
         padding: 18px 24px;
@@ -1848,22 +1853,23 @@ def slide_12_recommendations():
 """, unsafe_allow_html=True)
 
     recs = [
-        ("Western Balkans",      "#e377c2", "Coal phase-out for residential heating and power",           "SO₂ = 3.5× EU average"),
-        ("Southeastern Europe",  "#8c564b", "Coal transition + traffic controls, dust-aware monitoring",   "PM10/PM2.5 spike · NO₂ elevated"),
-        ("Eastern Europe",       "#d62728", "Residential heating and coal — winter episodes",              "Temperature dominates"),
-        ("Southern Europe",      "#17becf", "Traffic + heating standards — winter peaks",                  "Winter PM2.5 spikes"),
-        ("Central Europe",       "#1f77b4", "Traffic + heating standards — moderate winter profile",       "Winter peaks from heating"),
-        ("Western Europe",       "#9467bd", "Traffic electrification — monitor the spring peak",           "NO₂ elevated · spring plateau"),
-        ("Iberia",               "#ff7f0e", "Local-source controls + Saharan dust preparation",            "PM10/PM2.5 > 2.0 · O₃ elevated"),
-        ("Nordics",              "#2ca02c", "Preserve the low baseline — address road-dust episodes",      "Already cleanest"),
+        ("Western Balkans",      "#e377c2", "Coal phase-out for residential heating and power",           "SO₂ = 3.5× EU average",           "Nov–Feb · peak Jan"),
+        ("Southeastern Europe",  "#8c564b", "Coal transition + traffic controls, dust-aware monitoring",   "PM10/PM2.5 spike · NO₂ elevated", "Nov–Jan · peak Nov"),
+        ("Eastern Europe",       "#d62728", "Residential heating and coal — winter episodes",              "Temperature dominates",           "Dec–Feb · peak Jan"),
+        ("Southern Europe",      "#17becf", "Traffic + heating standards — winter peaks",                  "Winter PM2.5 spikes",             "Dec–Feb · peak Dec"),
+        ("Central Europe",       "#1f77b4", "Traffic + heating standards — moderate winter profile",       "Winter peaks from heating",       "Dec–Feb · peak Feb"),
+        ("Western Europe",       "#9467bd", "Traffic electrification — monitor the spring peak",           "NO₂ elevated · spring plateau",   "Mar–Apr · April plateau"),
+        ("Iberia",               "#ff7f0e", "Local-source controls + Saharan dust preparation",            "PM10/PM2.5 > 2.0 · O₃ elevated",  "Jun–Aug · summer dust"),
+        ("Nordics",              "#2ca02c", "Preserve the low baseline — address road-dust episodes",      "Already cleanest",                "April · road-dust spike"),
     ]
 
     rows_html = ""
-    for region, color, action, evidence in recs:
+    for region, color, action, evidence, timing in recs:
         rows_html += (
             f'<tr>'
             f'<td class="region" style="color:{color};">{region}</td>'
             f'<td>{action}</td>'
+            f'<td class="timing">{timing}</td>'
             f'<td class="evidence">{evidence}</td>'
             f'</tr>'
         )
@@ -1871,7 +1877,7 @@ def slide_12_recommendations():
     st.markdown(
         f'<table class="rec-table">'
         f'<thead><tr>'
-        f'<th>Region</th><th>Priority intervention</th><th>Evidence</th>'
+        f'<th>Region</th><th>Priority intervention</th><th>Watch window</th><th>Evidence</th>'
         f'</tr></thead>'
         f'<tbody>{rows_html}</tbody>'
         f'</table>',
