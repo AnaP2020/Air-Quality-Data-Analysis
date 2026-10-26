@@ -124,17 +124,17 @@ The Western Balkans' *rural baseline* exceeds every Western European
 source-type gap — which argues for regional-scale intervention (coal,
 heating, industry) over station-scale fixes.
 
-### 3. Five distinct seasonal regimes exist
+### 3. Four distinct seasonal regimes exist
 
 Different regions need different intervention calendars:
 
 - **Extreme winter peaks:** Western Balkans (Jan 52), Southeastern Europe
   (Nov 31), Eastern Europe (Jan 31) — coal-driven, health-critical
 - **Moderate winter peaks:** Central and Southern Europe — heating + traffic
-- **Flatter Mediterranean:** Iberia peaks mildly in summer — Saharan dust
-- **Temperate maritime:** Western Europe peaks in **April**, not winter —
-  heating-independent baseline
-- **Low and stable:** Nordics — 5–8 µg/m³ year-round
+- **Winter-spring plateau:** Western Europe — flat from Jan to Apr, with a
+  mild peak in February — heating-independent baseline
+- **Low and stable:** Nordics and Iberia — 5–11 µg/m³ year-round, lacking
+  the massive winter spikes of the East
 
 ### 4. The pollution gradient is east-west, not north-south
 
@@ -151,7 +151,7 @@ most effective feature addition, improving every model class. When the BLH
 collapses (winter high-pressure systems), pollution concentrates near the
 surface.
 
-### 6. Three regions cross the dust threshold — for three different reasons
+### 6. Three regions cross the dust threshold Annually — for three different reasons
 
 The PM10/PM2.5 ratio — a fingerprint of particle size — reveals distinct
 sources:
@@ -389,12 +389,12 @@ in the schema diagram below.
 Final Project/
 ├── README.md                       This file
 ├── requirements.txt                Python dependencies
-├── app.py                          Streamlit dashboard + presentation deck
+├── app.py                          Streamlit dashboard (10 interactive tabs)
 ├── .env                            MySQL credentials (not tracked)
 ├── .gitignore                      Ignored files
 │
 ├── app_data/                       Small artifacts used by the presentation
-│   ├── radar_ratios.csv            Regional pollutant ratios (slide 8)
+│   ├── radar_ratios.csv            Regional pollutant ratios (Why tab)
 │   └── test_predictions.csv        24,344 test-period predictions (R² = 0.710)
 │
 ├── data/                           Data (not tracked — regenerable)
