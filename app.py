@@ -72,7 +72,7 @@ def load_data():
             monthly = pd.read_sql("SELECT * FROM pm25_monthly_ext", conn)
             combined = pd.read_sql("SELECT * FROM pm25_with_weather_ext", conn)
         return monthly, combined, "MySQL"
-    except (OperationalError, InterfaceError):
+    except (OperationalError, InterfaceError, KeyError):
         monthly = pd.read_csv("app_data/pm25_monthly_ext.csv")
         combined = pd.read_csv("app_data/pm25_with_weather_ext.csv")
         return monthly, combined, "CSV"
@@ -1162,7 +1162,7 @@ def tab_why(df_full):
                 "SELECT region, pm25, pm10, no2, o3, so2, month FROM pm25_monthly_ext",
                 get_engine(),
             )
-        except (OperationalError, InterfaceError):
+        except (OperationalError, InterfaceError, KeyError):
             df = pd.read_csv("app_data/pm25_monthly_ext.csv")
             return df[["region", "pm25", "pm10", "no2", "o3", "so2", "month"]]
     df_pol = load_pollutants()
@@ -1175,7 +1175,7 @@ def tab_why(df_full):
                 "precip_sum, pressure_mean FROM pm25_with_weather_ext",
                 get_engine(),
             )
-        except (OperationalError, InterfaceError):
+        except (OperationalError, InterfaceError, KeyError):
             df = pd.read_csv("app_data/pm25_with_weather_ext.csv")
             return df[["region", "month", "year", "pm25", "temp_mean", "blh_mean",
                        "wind_mean", "precip_sum", "pressure_mean"]]
