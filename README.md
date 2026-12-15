@@ -11,10 +11,25 @@ layer — one tool for understanding drivers, not the frame.
 
 ---
 
+**Executive summary.** PM2.5 — the air pollutant with the largest health burden
+in Europe — varies 4.1× across regions (Western Balkans 26.6 vs. Nordics
+6.5 µg/m³), and every region exceeds the WHO's 5 µg/m³ guideline. The regional
+gap overwhelms the station-type gap: a rural background station in the Western
+Balkans is dirtier than a roadside traffic station in Western Europe (23.2 vs.
+12.2 µg/m³). The pollution axis runs east–west, not north–south, and boundary
+layer height is the strongest physical driver. **Recommendation:** prioritize
+regional-scale intervention (coal, heating, industry) over station-level fixes,
+with intervention calendars that differ by region. **Caveat:** the tuned
+XGBoost model (R² = 0.710 on held-out 2022–2023 data) underestimates extreme
+events by ~5.3 µg/m³ — a data-scarcity problem, documented rather than fixed.
+
+---
+
 ## Table of Contents
 
 - [Business Problem](#business-problem)
 - [Key Findings](#key-findings)
+- [What I tested and rejected](#What-I-tested-and-rejected)
 - [Data Sources](#data-sources)
 - [Project Architecture](#project-architecture)
 - [Repository Structure](#repository-structure)
@@ -224,6 +239,49 @@ The tuned XGBoost achieves **R² = 0.710** on held-out future data
 (2022–2023), with **extreme-value bias reduced to −5.34 µg/m³** (down from
 −10.95 in the initial 2-region model). The model still underestimates the
 worst pollution events — a data scarcity problem, not a modeling failure.
+
+---
+
+## What I tested and rejected
+
+Three experiments shaped the final model more than anything I adopted. All
+three are documented in full in `experiments/README.md`; the short versions
+are below because they're the ones I'd talk about first.
+
+**The model isn't memorizing regional averages.** A reviewer asked whether
+`region` was acting as a lookup mechanism — memorizing regional means rather
+than learning generalizable structure. I tested it with two ablations on the
+same temporal split and hyperparameters. Removing region while keeping
+coordinates changed test R² by 0.003 (0.7098 → 0.7072) — noise. Removing
+coordinates too dropped R² by 0.325 (0.7098 → 0.3848). The concern was
+refuted for the first variant and confirmed for the second: region is
+interchangeable with coordinates, and geography does roughly half the
+predictive work. That's expected — location proxies for underlying emissions
+— and it means the model is predictive for a known location, not a
+"weather alone" model.
+
+**Three attempts to fix extreme-value bias failed.** The tuned model
+underestimates PM2.5 ≥ 30 µg/m³ events by ~5.3 µg/m³. I tried quantile
+regression (q=0.95), log-transformed targets, and hourly-derived features.
+Quantile regression collapsed overall R² to −1.09 while improving extreme MAE
+by 0.07 µg/m³ — noise, even though calibration was correct (98% of actuals
+fell below the q=0.95 prediction). Log targets left extreme metrics unchanged.
+The bias is informational, not methodological: only 438 of 24,344 test
+samples are extreme, and the tail isn't predictable from these features. A
+fix would need finer temporal resolution, emissions inventories, or satellite
+observations — not a modeling change.
+
+**A feature that gave R² = 0.924 was leakage.** Experiment 7 tested
+station-month features derived from hourly measurements — daily max, days
+above 30 µg/m³, hourly std — to capture the spike signal monthly averages
+lose. The same-month version produced R² = 0.924 and extreme bias +0.26
+µg/m³. I rejected it immediately: the features encode the target, so the
+"improvement" is circular. The lagged version — features shifted one month
+back, so the model predicts month N from month N−1 — was honest but made the
+extreme bias worse (−5.34 → −7.11 µg/m³). Rejected both. The negative result
+confirms hourly signal exists but isn't accessible at the monthly resolution
+the model operates at without leakage. Using it honestly would require daily
+prediction or hourly forecasting — a different project.
 
 ---
 
