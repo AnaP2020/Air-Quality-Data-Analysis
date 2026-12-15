@@ -16,8 +16,9 @@ data/processed/
 *.csv
 !app_data/*.csv
 
-# Model artifacts (anywhere in the repo)
+# Model artifacts (anywhere in the repo) — production model is tracked for deployment
 *.joblib
+!models/xgb_pm25_with_weather.joblib
 
 # Dashboard CSVs
 data/processed/dashboard/

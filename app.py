@@ -15,6 +15,7 @@ from sklearn.neighbors import NearestNeighbors
 import plotly.graph_objects as go
 
 from src.db import get_engine
+from sqlalchemy.exc import OperationalError, InterfaceError
 
 # ---------------------------------------------------------------------------
 # Page config
@@ -65,18 +66,23 @@ st.markdown("""
 # ---------------------------------------------------------------------------
 @st.cache_data
 def load_data():
-    engine = get_engine()
-    with engine.connect() as conn:
-        monthly = pd.read_sql("SELECT * FROM pm25_monthly_ext", conn)
-        combined = pd.read_sql("SELECT * FROM pm25_with_weather_ext", conn)
-    return monthly, combined
+    try:
+        engine = get_engine()
+        with engine.connect() as conn:
+            monthly = pd.read_sql("SELECT * FROM pm25_monthly_ext", conn)
+            combined = pd.read_sql("SELECT * FROM pm25_with_weather_ext", conn)
+        return monthly, combined, "MySQL"
+    except (OperationalError, InterfaceError):
+        monthly = pd.read_csv("app_data/pm25_monthly_ext.csv")
+        combined = pd.read_csv("app_data/pm25_with_weather_ext.csv")
+        return monthly, combined, "CSV"
 
 @st.cache_resource
 def load_model():
     return joblib.load("models/xgb_pm25_with_weather.joblib")
 
 with st.spinner("Loading data..."):
-    df_monthly, df_full = load_data()
+    df_monthly, df_full, data_source = load_data()
     model = load_model()
 
 # ---------------------------------------------------------------------------
@@ -1151,19 +1157,28 @@ def tab_why(df_full):
 
     @st.cache_data
     def load_pollutants():
-        return pd.read_sql(
-            "SELECT region, pm25, pm10, no2, o3, so2, month FROM pm25_monthly_ext",
-            get_engine(),
-        )
+        try:
+            return pd.read_sql(
+                "SELECT region, pm25, pm10, no2, o3, so2, month FROM pm25_monthly_ext",
+                get_engine(),
+            )
+        except (OperationalError, InterfaceError):
+            df = pd.read_csv("app_data/pm25_monthly_ext.csv")
+            return df[["region", "pm25", "pm10", "no2", "o3", "so2", "month"]]
     df_pol = load_pollutants()
 
     @st.cache_data
     def load_weather():
-        return pd.read_sql(
-            "SELECT region, month, year, pm25, temp_mean, blh_mean, wind_mean, "
-            "precip_sum, pressure_mean FROM pm25_with_weather_ext",
-            get_engine(),
-        )
+        try:
+            return pd.read_sql(
+                "SELECT region, month, year, pm25, temp_mean, blh_mean, wind_mean, "
+                "precip_sum, pressure_mean FROM pm25_with_weather_ext",
+                get_engine(),
+            )
+        except (OperationalError, InterfaceError):
+            df = pd.read_csv("app_data/pm25_with_weather_ext.csv")
+            return df[["region", "month", "year", "pm25", "temp_mean", "blh_mean",
+                       "wind_mean", "precip_sum", "pressure_mean"]]
     df_w = load_weather()
 
     # =========================================================
@@ -2346,6 +2361,7 @@ def explorer_mode():
     """, unsafe_allow_html=True)
     # ---------- Sidebar navigation ----------
     st.sidebar.markdown("### Air Quality Europe")
+    st.sidebar.caption(f"Data source: {data_source}")
     st.sidebar.markdown("---")
 
     sections = [
