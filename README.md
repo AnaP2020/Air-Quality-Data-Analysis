@@ -1,5 +1,7 @@
 # Air Quality Across Europe: An End-to-End Analysis of PM2.5
 
+**🔗 Live dashboard:** [europe-air-quality.streamlit.app](https://europe-air-quality.streamlit.app/)
+
 An end-to-end data analytics and data science project analyzing **PM2.5 air
 pollution** across **22 European countries, grouped into 8 regions**, from
 2015 to 2023.
