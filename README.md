@@ -38,6 +38,7 @@ events by ~5.3 µg/m³ — a data-scarcity problem, documented rather than fixed
 - [Model Performance](#model-performance)
 - [Methodology: Modeling Experiments](#methodology-modeling-experiments)
 - [Data Limitations](#data-limitations)
+- [What I'd do next](#What-I'd-do-next)
 - [How to Reproduce](#how-to-reproduce)
 - [Technologies Used](#technologies-used)
 - [Author](#author)
@@ -863,6 +864,40 @@ correlated across the historical record.
 - **In the dashboard:** captions and disclaimers on the trend chart and
   scenario comparison tool
 - **In the notebooks:** findings sections explicitly discuss model bias
+
+---
+
+## What I'd do next
+
+Four directions, in the order I'd take them — not because the others
+are less important, but because each builds on the last.
+
+**1. Emissions inventories, first.** The ablation test showed geography
+does roughly half the predictive work — because location proxies for
+emissions. Replacing that proxy with actual numbers (EDGAR, national
+inventories) is the highest-value addition: it turns "the Balkans are
+dirty" into "the Balkans emit X tonnes of PM2.5 from Y sources."
+
+**2. Source apportionment via PMF, next.** The chemical fingerprints
+in the current analysis are ratios relative to the EU average — useful
+for distinguishing coal from dust, but ad-hoc. Positive Matrix
+Factorization on the multi-pollutant data would give quantitative
+source contributions per region, replacing heuristic ratios with a
+method that's standard in the field.
+
+**3. Daily resolution, not hourly features.** Experiment 7 already
+tested hourly-derived features added to the monthly model — the
+same-month version leaked (R² = 0.924, rejected), and the lagged
+version didn't fix the extreme-value bias. The honest path is a
+different model at a different grain: predict daily PM2.5 from daily
+ERA5 + daily station data, which is where the inversion-driven spikes
+the monthly model can't see actually live.
+
+**4. Satellite observations, to close the coverage gaps.** The
+Western Balkans has 52 stations; Iberia has 202. MODIS or Sentinel-5P
+aerosol data provides continuous spatial coverage where the station
+network is thin — and would let the analysis extend beyond the
+station-filtered regions entirely.
 
 ---
 
