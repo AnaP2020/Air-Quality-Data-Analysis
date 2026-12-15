@@ -38,7 +38,7 @@ events by ~5.3 µg/m³ — a data-scarcity problem, documented rather than fixed
 - [Model Performance](#model-performance)
 - [Methodology: Modeling Experiments](#methodology-modeling-experiments)
 - [Data Limitations](#data-limitations)
-- [What I'd do next](#What-I'd-do-next)
+- [Next steps](#Next-steps)
 - [How to Reproduce](#how-to-reproduce)
 - [Technologies Used](#technologies-used)
 - [Author](#author)
@@ -867,10 +867,9 @@ correlated across the historical record.
 
 ---
 
-## What I'd do next
+## Next steps
 
-Four directions, in the order I'd take them — not because the others
-are less important, but because each builds on the last.
+Four directions, ranked by how each builds on the previous one.
 
 **1. Emissions inventories, first.** The ablation test showed geography
 does roughly half the predictive work — because location proxies for
