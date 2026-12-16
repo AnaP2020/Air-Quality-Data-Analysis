@@ -1,0 +1,9 @@
+metric,value
+gini_unweighted,0.234
+theil_unweighted,0.0939
+gini_weighted,0.2451
+theil_weighted,0.0979
+theil_between,0.0607
+theil_within,0.0372
+between_share_pct,62.0
+within_share_pct,38.0

@@ -949,6 +949,63 @@ Raw inputs for the extension (not tracked, same as the core data):
 
 ---
 
+## Extension: Inequality Across and Within Regions
+
+*Added after the core project was completed. Does not change the core findings.*
+
+The brief asked "how big is the inequality between them" — the core project
+never put a number on it. This extension quantifies inequality two ways
+(population-weighted, reusing the station weights above) and decomposes it
+to answer: *is the problem regional scale, or does it live inside regions?*
+
+**Result** (1,456 stations' long-term means):
+
+- **Gini 0.245** (unweighted 0.234) — moderate inequality, weighting-invariant.
+- **Theil T = 0.0979 = between 0.0607 (62.0%) + within 0.0372 (38.0%)** —
+  the exact decomposition. Most inequality is between regions (quantifying
+  the Baseline Trap), but 38% lives inside regions where regional averages
+  hide it.
+- **Most internally unequal:** Western Balkans (Gini 0.186); most homogeneous:
+  Western Europe (0.085).
+- **Burden vs population:** Western Balkans carry **1.68×** their population
+  share of PM2.5 mass; Southeastern Europe (Turkey) carries **26.4%** of the
+  mass with 16.8% of the population; the Nordics carry **0.46×**.
+
+Full method, decomposition, charts and caveats:
+[`notebooks/08_inequality_analysis.ipynb`](notebooks/08_inequality_analysis.ipynb)
+
+Pipeline: `src/inequality_analysis.py` → `app_data/region_inequality.csv`,
+`app_data/region_inequality_by_region.csv`.
+
+---
+
+## Extension: Exposure Above the WHO Guideline
+
+*Added after the core project was completed. Does not change the core findings.*
+
+The core project states that every region exceeds the WHO annual guideline
+of 5 µg/m³ — this extension quantifies it: how many people are above the
+line, and by how much? Descriptive only; no causal claim about health.
+
+**Result** (population-weighted, 1,456 stations' long-term means):
+
+- **98.6%** of the monitored population lives above 5 µg/m³ (98.3% of
+  stations unweighted).
+- **Population-weighted mean: 13.97 µg/m³** — 8.97 µg/m³ above the guideline.
+  Weighting raises the overall mean by +1.22 µg/m³ (+9.6%) because population
+  concentrates in the dirtier places.
+- **Five of eight regions are 100% above the guideline**; only Central Europe
+  (99.8%), Iberia (99.1%) and the Nordics (77.5%) have anyone below it.
+- Exceedance ranges from **18.47 µg/m³** (Western Balkans) to **1.48 µg/m³**
+  (Nordics).
+
+Full method, per-region table and chart:
+[`notebooks/09_who_exceedance.ipynb`](notebooks/09_who_exceedance.ipynb)
+
+Pipeline: `src/who_exceedance.py` → `app_data/who_exceedance.csv`.
+
+---
+
 ## How to Reproduce
 
 This project is fully reproducible from public data sources. Follow the

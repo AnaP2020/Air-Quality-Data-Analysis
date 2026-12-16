@@ -1,0 +1,9 @@
+region,mean_pm25,gini_weighted,theil_weighted,pop_share
+Western Balkans,23.47,0.186,0.058,0.025
+Southern Europe,16.0,0.171,0.045,0.057
+Southeastern Europe,21.91,0.17,0.047,0.168
+Nordics,6.48,0.157,0.04,0.054
+Eastern Europe,19.09,0.147,0.034,0.1
+Iberia,9.29,0.145,0.033,0.125
+Central Europe,11.34,0.144,0.034,0.372
+Western Europe,11.66,0.085,0.012,0.099
