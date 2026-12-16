@@ -905,6 +905,25 @@ station-filtered regions entirely.
 This project is fully reproducible from public data sources. Follow the
 steps below to rebuild the pipeline, model, and dashboard from scratch.
 
+### Quick start (Makefile)
+
+The pipeline is wrapped in a Makefile — the five targets below run the
+same commands as the detailed steps further down:
+
+```bash
+make setup   # install dependencies from requirements.txt
+make data    # check that raw downloads are present (see data/README.md)
+make sql     # create schemas, analysis views, and extended views
+make model   # re-execute notebook 03 (retrains and saves the model)
+make app     # launch the Streamlit dashboard locally
+```
+
+`make data` does not download anything — EEA and ERA5 both require manual
+steps (download, license acceptance, CDS authentication). It prints
+what's expected and lists what's currently in `data/raw/`.
+
+---
+
 ### Prerequisites
 
 - **Python 3.13+**
