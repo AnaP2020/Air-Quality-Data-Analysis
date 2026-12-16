@@ -900,6 +900,55 @@ station-filtered regions entirely.
 
 ---
 
+## Extension: Population-Weighted Exposure
+
+*Added after the core project was completed. This extension does not change
+the core findings, the model, or the limitations above — it adds one new
+analysis layer on top.*
+
+The core analysis weights every station equally. The policy question is
+what the *average person* breathes. This extension recomputes regional
+PM2.5 means with each station weighted by the population it represents:
+
+- 1,425 stations in 20 countries weighted by Eurostat NUTS-3 population
+  (2020; 2019 for the UK)
+- 31 stations (Bosnia and Herzegovina, Kosovo, 2 UK, 1 Spain) weighted by
+  the GHSL 1 km population grid, because those stations have no NUTS-3
+  match or population value
+
+**Result:** the regional ranking is unchanged, but the levels move —
+
+| Region | Station-weighted | Population-weighted | Change |
+|---|---|---|---|
+| Western Balkans | 26.59 | 24.21 | −9.0% |
+| Southern Europe | 14.68 | 16.58 | +12.9% |
+| Nordics | 6.49 | 6.34 | −2.3% |
+
+The Western Balkans' station mean overstates population exposure (dirtiest
+stations sit in sparse coal valleys); Southern Europe's understates it
+(population concentrates in polluted areas). The Nordics' low average is
+not a sparse-population artifact. The max/min regional gap narrows from
+4.10× to 3.82×.
+
+**Coverage caveat:** the weighted means describe the *monitored* population
+— residents of NUTS-3 regions containing at least one station. Coverage
+ranges from 100% (Czechia, Slovakia) to under 25% (Italy, Romania, UK).
+
+**Full method, coverage table, figures and interpretation:**
+[`notebooks/07_population_weighted_exposure.ipynb`](notebooks/07_population_weighted_exposure.ipynb)
+
+Pipeline: `src/build_population_weights.py` → `data/processed/station_population_weights.csv`;
+`src/population_weighted_analysis.py` → `app_data/region_population_weighted.csv`.
+
+
+Raw inputs for the extension (not tracked, same as the core data):
+
+- NUTS-3 boundaries: `https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_03M_2021_4326.geojson` → `data/raw/nuts/`
+- NUTS-3 population: `https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/DEMO_R_PJANAGGR3?format=TSV` → `data/raw/nuts/pop_nuts3.tsv`
+- GHSL population tiles `R4_C18`, `R5_C19`, `R5_C20`, `R5_C21` (GHS-POP E2020, 4326, 30ss): `https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/GHSL/GHS_POP_GLOBE_R2023A/GHS_POP_E2020_GLOBE_R2023A_4326_30ss/V1-0/tiles/` → unzip to `data/raw/ghsl/`
+
+---
+
 ## How to Reproduce
 
 This project is fully reproducible from public data sources. Follow the
