@@ -529,9 +529,10 @@ Final Project/
 │   ├── per_region/                 Per-region models (insight only)
 │   ├── quantile/                   Quantile regression for extreme events
 │   ├── hourly_features/            Experiment 7 — hourly aggregates (rejected)
+│   ├── edgar/                      Experiment 8 — EDGAR emissions (weak signal)
 │   └── shap/                       SHAP analysis + plots
 │
-├── models/                         Model artifacts (not tracked)
+├── models/                         Model artifact (tracked for deployment)
 │   ├── README.md
 │   └── xgb_pm25_with_weather.joblib
 │
@@ -871,11 +872,14 @@ correlated across the historical record.
 
 Four directions, ranked by how each builds on the previous one.
 
-**1. Emissions inventories, first.** The ablation test showed geography
-does roughly half the predictive work — because location proxies for
-emissions. Replacing that proxy with actual numbers (EDGAR, national
-inventories) is the highest-value addition: it turns "the Balkans are
-dirty" into "the Balkans emit X tonnes of PM2.5 from Y sources."
+**1. Emissions inventories — tested (Experiment 8).** The ablation test
+showed geography does roughly half the predictive work — because location
+proxies for emissions. EDGAR v8.1 annual PM2.5 grids were sampled at all
+1,456 stations and added as a feature: R² moved only 0.708 → 0.714, EDGAR
+importance was 0.011, and region importance did not shrink (the apparent
+jump was seed noise). Real annual emissions add almost nothing on top of
+geography + weather + region. The next version would need seasonal
+(monthly) emission profiles or sector detail — not annual totals.
 
 **2. Source apportionment via PMF, next.** The chemical fingerprints
 in the current analysis are ratios relative to the EU average — useful

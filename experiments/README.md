@@ -21,6 +21,7 @@ Extreme-value bias reduced from −10.95 to −5.34 µg/m³.
 | 5 | Region ablation | ✅ Done | ΔR² = 0.003 (region removed, coords kept) | Diagnostic |
 | 6 | Extreme-value remedies | ✅ Done | Quantile + log-target both failed to reduce bias | Not adopted |
 | 7 | Hourly features | ✅ Done | Same-month = leakage; lagged = worse extremes | Rejected |
+| 8 | EDGAR gridded PM2.5 emissions | ✅ Done | R² 0.708 → 0.714; EDGAR importance 0.011; region importance unstable across seeds | Weak signal — insight only |
 
 ---
 
@@ -357,3 +358,68 @@ required to use it honestly.
 | `experiments/no_region/` | Experiment 5 — region ablation |
 | `experiments/hourly_features/` | Experiment 7 — hourly features (rejected) |
 | `experiments/shap/` | SHAP plots + feature importance |
+
+---
+
+## Experiment 8 — EDGAR Gridded PM2.5 Emissions ✅ Insight Only
+
+**Hypothesis:** The ablation test (Experiment 5) showed geography does roughly
+half the predictive work, because location proxies for emissions. Replacing
+that proxy with actual reported emissions — EDGAR v8.1 gridded PM2.5, 0.1° ×
+0.1°, annual — should improve the model, and `region`'s importance should
+drop once real emissions numbers are available.
+
+**Method:**
+- Downloaded EDGAR v8.1 `AP_PM2.5 TOTALS` annual grids, 2015–2022 (EDGAR v8.1
+  ends at 2022; 2023 values carried forward from each station's 2022 cell)
+- Sampled the grid at all 1,456 station coordinates (`method='nearest'`) →
+  `data/processed/station_edgar_pm25.csv` (11,648 station-years)
+- Feature: `edgar_pm25_t` (annual tonnes per 0.1° cell); a `log1p` variant
+  tested as well
+- Same pipeline, hyperparameters, and temporal split as production
+  (2015–2021 train / 2022–2023 test); only difference is the added feature
+- Seed-sensitivity check (seeds 42/43/44) to separate real effects from
+  feature-importance noise
+- Script: `experiments/edgar/run_experiment.py`; results: `experiments/edgar/results.csv`
+
+**Result:**
+
+| Model | RMSE | MAE | R² | Extreme bias |
+|---|---|---|---|---|
+| Baseline (no EDGAR) | 3.704 | 2.347 | 0.708 | −5.21 |
+| + EDGAR raw | 3.662 | 2.323 | 0.714 | −5.00 |
+| + EDGAR log1p | 3.662 | 2.323 | 0.714 | −5.00 |
+
+- **EDGAR adds a small but reproducible gain:** R² +0.006 across seeds
+  (0.7067–0.7082 → 0.7143–0.7161). EDGAR's own feature importance is
+  negligible (0.011).
+- **The ablation hypothesis is not supported.** Adding real emissions did not
+  shrink `region` importance — region total went 0.522 → 0.639 in the seed-42
+  run, but the seed test showed the jump was noise: baseline `region_Nordics`
+  0.160/0.181/0.251 across seeds 42/43/44; with EDGAR 0.310/0.415/0.093.
+  Individual-feature importance is unstable at the seed level; the R² effect
+  is what is stable.
+- **EDGAR correlates mildly with PM2.5 everywhere** (year-matched Spearman
+  ≈ 0.25; within-region +0.18 to +0.47, highest in Iberia). A shipping-
+  contamination hypothesis for the Nordics was tested and refuted (no Nordic
+  stations in the top-15 EDGAR cells; within-Nordics correlation +0.27).
+
+**Verdict:** Not adopted for production — the gain is real but tiny, and the
+feature is static per year (one grid per year, no seasonality). Documented as
+insight:
+1. *Location is not merely an emissions proxy* — real reported emissions add
+   almost nothing once geography, weather, and region are in the model.
+   Whatever geography is capturing (climate regime, topography, monitoring
+   network structure, source mix), reported annual totals do not substitute
+   for it.
+2. *Feature importance needs a stability check* — a 2× swing in a top
+   feature's gain-based importance was attributable to the random seed, not
+   to the added feature. Effects smaller than that noise floor cannot be
+   read from importance alone.
+3. The extreme-value bias is unchanged (−5.00 vs −5.21) — consistent with
+   Experiments 6–7: the tail needs finer temporal resolution, not a new
+   annual covariate.
+
+EDGAR's annual resolution is a structural mismatch with monthly PM2.5 — an
+inventory with seasonal (monthly) profiles or sector detail would be the
+next thing to test, not more annual totals.

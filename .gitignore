@@ -15,6 +15,7 @@ data/processed/
 *.parquet
 *.csv
 !app_data/*.csv
+!experiments/edgar/results.csv
 
 # Model artifacts (anywhere in the repo) — production model is tracked for deployment
 *.joblib
