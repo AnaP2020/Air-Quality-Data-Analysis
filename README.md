@@ -911,12 +911,14 @@ The pipeline is wrapped in a Makefile — the five targets below run the
 same commands as the detailed steps further down:
 
 ```bash
-make setup   # install dependencies from requirements.txt
-make data    # check that raw downloads are present (see data/README.md)
-make sql     # create schemas, analysis views, and extended views
-make model   # re-execute notebook 03 (retrains and saves the model)
-make app     # launch the Streamlit dashboard locally
+make setup    # install dependencies from requirements.txt
+make data     # check that raw downloads are present (see data/README.md)
+make db-init  # full DB rebuild: schema → views → load (destructive, ~2 min)
+make model    # re-execute notebook 03 (retrains and saves the model)
+make app      # launch the Streamlit dashboard locally
 ```
+
+`make db-init` drops and recreates all tables, then reloads them from the CSVs in `data/processed/`. Use `make views` to refresh views only (safe, no data loss).
 
 `make data` does not download anything — EEA and ERA5 both require manual
 steps (download, license acceptance, CDS authentication). It prints
